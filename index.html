@@ -35,13 +35,14 @@
           <button class="pause-button" id="pauseButton" type="button" aria-label="Pause game" hidden>Pause <span aria-hidden="true">Ⅱ</span></button>
         </div>
         <div class="canvas-wrap">
-          <canvas id="gameCanvas" aria-label="Game field. Steer the brass explorer, collect cooling embers and charge both thermal pallets with E, then open the auxiliary door. Stay within the chamber walls.">
+          <canvas id="gameCanvas" aria-label="Game field. Steer the brass explorer, collect cooling embers and charge every thermal pallet with E, then open the auxiliary door. Stay within the chamber walls.">
             Your browser does not support HTML Canvas.
           </canvas>
           <div class="tutorial-banner" id="tutorialBanner" role="status" aria-live="polite" hidden>
             <span class="tutorial-step" id="tutorialStepLabel">STEP 01 / 03</span>
             <span id="tutorialText">Find a cooling ember and press E to collect its heat.</span>
           </div>
+          <div class="gravity-warning" id="gravityWarning" role="status" aria-live="polite" hidden>⚠ GRAVITY SHIFTS AFTER NEXT ACTION</div>
           <div class="game-overlay" id="gameOverlay">
             <section class="view-screen menu-screen" id="homeScreen" aria-labelledby="menuTitle">
               <div class="menu-main">
@@ -93,8 +94,8 @@
                 <button class="level-card" type="button" data-level="1" aria-disabled="true">
                   <span class="level-index">II <span>· INERTIAL</span></span><strong>Gravity Shift</strong>
                   <span class="level-status" data-level-status>LOCKED</span>
-                  <span class="level-description">A quicker winding and fresh pursuers push beyond the tutorial.</span>
-                  <span class="level-stats"><span>02 / PALLET</span><span>105 SECONDS</span></span><span class="level-enter"><span class="level-enter-label">LOCKED</span><span aria-hidden="true">⌑</span></span>
+                  <span class="level-description">Three pallets, shifting gravity, and warning-lit slipping coils.</span>
+                  <span class="level-stats"><span>03 / PALLET</span><span>105 SECONDS</span></span><span class="level-enter"><span class="level-enter-label">LOCKED</span><span aria-hidden="true">⌑</span></span>
                 </button>
                 <button class="level-card" type="button" data-level="2" aria-disabled="true">
                   <span class="level-index">III <span>· CALIBRATION</span></span><strong>The Thermal Circuit</strong>
@@ -121,12 +122,12 @@
               <button class="back-button" type="button" data-action="home"><span aria-hidden="true">←</span> MAIN MENU</button>
               <p class="eyebrow">FIELD MANUAL / 01</p>
               <h2 class="screen-title" id="howtoTitle">Keep the <span>flame alive.</span></h2>
-              <p class="screen-intro">The thermopile is cold. Draw heat from cooling embers, charge both pallets, and open the auxiliary door before time runs out.</p>
+              <p class="screen-intro">The thermopile is cold. Draw heat from cooling embers, charge every pallet, and open the auxiliary door before time runs out.</p>
               <div class="manual-grid">
                 <article class="manual-item"><span class="manual-icon ember-icon" aria-hidden="true">✦</span><div><h3>Draw heat from cooling embers</h3><p>Stand near a cooling ember and press E to collect one unit. Your heat store holds up to four.</p></div></article>
-                <article class="manual-item"><span class="manual-icon gear-icon" aria-hidden="true">⚙</span><div><h3>Mind the mechanism</h3><p>The brass gears are solid — steer around them. In Gravity Shift, every fifth directional input or E interaction turns gravity clockwise; follow the indicator as the explorer, embers, and pursuers drift. Move against the pull to leave a wall safely.</p></div></article>
-                <article class="manual-item"><span class="manual-icon clock-icon" aria-hidden="true">◷</span><div><h3>Charge both pallets</h3><p>Carry heat to either thermopile node and press E to transfer one unit. Fill both energy gauges.</p></div></article>
-                <article class="manual-item"><span class="manual-icon door-icon" aria-hidden="true">⌑</span><div><h3>Open the auxiliary door</h3><p>Once both nodes are full, find the glowing door and press E to complete the expedition.</p></div></article>
+                <article class="manual-item"><span class="manual-icon gear-icon" aria-hidden="true">⚙</span><div><h3>Mind the mechanism</h3><p>The brass gears are solid — steer around them. In Gravity Shift, every fifth directional input or E interaction turns gravity clockwise; follow the indicator as the explorer, embers, and pursuers drift. Flashing mainspring tracks warn before a coil slips across the chamber.</p></div></article>
+                <article class="manual-item"><span class="manual-icon clock-icon" aria-hidden="true">◷</span><div><h3>Charge each pallet</h3><p>Carry heat to any thermopile node and press E to transfer one unit. Fill every energy gauge.</p></div></article>
+                <article class="manual-item"><span class="manual-icon door-icon" aria-hidden="true">⌑</span><div><h3>Open the auxiliary door</h3><p>Once every node is full, find the glowing door and press E to complete the expedition.</p></div></article>
               </div>
               <div class="control-strip"><span>MOVE <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span class="muted-word">OR</span> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span><span>PAUSE <kbd>ESC</kbd> <span class="muted-word">·</span> RESTART <kbd>R</kbd></span></div>
               <button class="start-button manual-play" type="button" data-action="play">Understood — play <span aria-hidden="true">↗</span></button>
@@ -146,7 +147,7 @@
             <section class="view-screen overlay-card game-screen" id="gameScreen" aria-labelledby="overlayTitle" hidden>
               <p class="eyebrow" id="overlayEyebrow">A THERMAL EXPEDITION</p>
               <h2 id="overlayTitle">Wind the<br><span>thermopile.</span></h2>
-              <p class="overlay-copy" id="overlayCopy">Collect heat from cooling embers and feed both pallets. Find the auxiliary door before the chamber freezes.</p>
+              <p class="overlay-copy" id="overlayCopy">Collect heat from cooling embers and feed every pallet. Find the auxiliary door before the chamber freezes.</p>
               <button class="start-button" id="primaryAction" type="button">Start expedition <span aria-hidden="true">↗</span></button>
               <p class="key-hint" id="keyHint">MOVE <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>or</span> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><br>PAUSE <kbd>ESC</kbd> <span>·</span> RESTART <kbd>R</kbd></p>
               <button class="return-menu-button" id="returnMenuButton" type="button">Return to main menu</button>
@@ -169,7 +170,7 @@
 
       <footer class="page-footer">
         <span>KEEP THE FLAME ALIVE.</span>
-        <span>CHARGE <span class="accent-text">BOTH PALLETS</span> <span class="bar-divider">·</span> OPEN THE DOOR</span>
+        <span>CHARGE <span class="accent-text">ALL PALLETS</span> <span class="bar-divider">·</span> OPEN THE DOOR</span>
       </footer>
       <p class="sr-only" id="announcements" aria-live="polite"></p>
     </main>

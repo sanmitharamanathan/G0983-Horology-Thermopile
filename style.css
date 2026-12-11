@@ -95,6 +95,26 @@ h1 span { color: #c58f4b; }
 .gravity-direction { min-width: 24px; color: #e0c58f; }
 .gravity-action-count { color: #8e7c5e; font-size: 7px; }
 .gravity-action-count span { color: #e0ad5d; }
+.gravity-indicator.is-warning .gravity-arrow { border-color: #ed8c47; color: #ffcd87; animation: gravity-arrow-alert .4s ease-in-out infinite alternate; }
+.gravity-warning {
+  position: absolute;
+  z-index: 2;
+  top: 57px;
+  left: 50%;
+  padding: 6px 10px;
+  transform: translateX(-50%);
+  border: 1px solid #cb8146;
+  border-radius: 2px;
+  background: rgba(31, 18, 12, .94);
+  box-shadow: 0 0 15px #e2823c66;
+  color: #ffd08a;
+  font: 8px var(--mono);
+  letter-spacing: .1em;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: gravity-warning-alert .45s ease-in-out infinite alternate;
+}
+.gravity-warning[hidden] { display: none; }
 .bar-divider { color: #554936; }
 .status-light, .foot-dot {
   width: 6px;
@@ -377,6 +397,8 @@ canvas { display: block; width: 100%; height: 100%; }
 
 @keyframes screen-arrive { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes tutorial-arrive { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gravity-warning-alert { from { opacity: .7; } to { opacity: 1; } }
+@keyframes gravity-arrow-alert { from { box-shadow: 0 0 2px #ed8c4780; } to { box-shadow: 0 0 11px #ed8c47; } }
 @keyframes watch-breathe { 50% { box-shadow: 0 0 0 5px #17140f, 0 0 0 6px #80623a, 0 0 30px #d2803040; } }
 @keyframes hand-tick { to { transform: rotate(398deg); } }
 .overlay-card {

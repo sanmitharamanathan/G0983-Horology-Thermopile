@@ -21,6 +21,7 @@
   const gravityArrow = document.querySelector("#gravityArrow");
   const gravityDirectionLabel = document.querySelector("#gravityDirectionLabel");
   const gravityActionCountLabel = document.querySelector("#gravityActionCount");
+  const gravityWarning = document.querySelector("#gravityWarning");
   const statusText = document.querySelector("#statusText");
   const announcements = document.querySelector("#announcements");
   const reducedMotionToggle = document.querySelector("#reducedMotionToggle");
@@ -30,7 +31,7 @@
   const PROGRESS_STORAGE_KEY = "g0983-horology-thermopile-progress-v1";
   const LEVELS = [
     { roman: "I", name: "The First Spark", nodeEnergy: 1, duration: 120, hazardInterval: Infinity, maxHazardSpeed: 0, maxHazards: 0, tutorial: true, fixedEmbers: true, rotateGears: false, gravityRotation: false },
-    { roman: "II", name: "Gravity Shift", nodeEnergy: 2, duration: 105, hazardInterval: 4.2, maxHazardSpeed: 68, maxHazards: 2, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true },
+    { roman: "II", name: "Gravity Shift", nodeCount: 3, nodeLayout: [{ x: 0.18, y: 0.52 }, { x: 0.50, y: 0.66 }, { x: 0.82, y: 0.52 }], nodeEnergy: 2, duration: 105, hazardInterval: 4.2, maxHazardSpeed: 68, maxHazards: 2, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true, expandedLayout: true, slippingCoils: true },
     { roman: "III", name: "The Thermal Circuit", nodeEnergy: 2, duration: 95, hazardInterval: 3.2, maxHazardSpeed: 80, maxHazards: 3, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
     { roman: "IV", name: "The Slipping Mainspring", nodeEnergy: 3, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
     { roman: "V", name: "The Final Escapement", nodeEnergy: 4, duration: 70, hazardInterval: 2.1, maxHazardSpeed: 98, maxHazards: 5, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
@@ -40,6 +41,10 @@
   const GRAVITY_ROTATION_DURATION = 0.45;
   const GRAVITY_ACCELERATION = 520;
   const OBJECT_GRAVITY_ACCELERATION = 340;
+  const COIL_INITIAL_DELAY = 6.5;
+  const COIL_WARNING_DURATION = 2.2;
+  const COIL_SLIP_DURATION = 2.7;
+  const COIL_REST_DURATION = 3.1;
   const GRAVITY_DIRECTIONS = [
     { name: "DOWN", x: 0, y: 1 },
     { name: "LEFT", x: -1, y: 0 },
@@ -73,6 +78,16 @@
     rotation: index * 0.31,
     speed: (index % 2 ? -1 : 1) * (0.18 + index * 0.025),
   }));
+  const expandedObstacleLayout = [
+    { x: 0.50, y: 0.20, radius: 20, teeth: 12, rotation: 0.1, speed: 0.16 },
+    { x: 0.25, y: 0.27, radius: 16, teeth: 9, rotation: 0.3, speed: -0.21 },
+    { x: 0.75, y: 0.27, radius: 16, teeth: 9, rotation: 0.6, speed: 0.21 },
+    { x: 0.34, y: 0.39, radius: 18, teeth: 10, rotation: 0.9, speed: -0.24 },
+    { x: 0.66, y: 0.39, radius: 18, teeth: 10, rotation: 1.2, speed: 0.24 },
+    { x: 0.25, y: 0.78, radius: 16, teeth: 9, rotation: 1.5, speed: -0.2 },
+    { x: 0.75, y: 0.78, radius: 16, teeth: 9, rotation: 1.8, speed: 0.2 },
+    { x: 0.50, y: 0.82, radius: 20, teeth: 12, rotation: 2.1, speed: -0.16 },
+  ];
 
   let width = 0;
   let height = 0;
@@ -106,6 +121,15 @@
   let totalHeatCollected = 0;
   let auxiliaryDoorOpen = false;
   let hazards = [];
+  let mainspringCoils = [];
+  let coilState = "inactive";
+  let coilTimer = 0;
+  let activeCoilIndex = 0;
+  let coilDirection = 1;
+  let coilSlipElapsed = 0;
+  let coilStartX = 0;
+  let coilEndX = 0;
+  let coilPasses = 0;
   let health = 3;
   let elapsed = 0;
   let emberClock = 0;
@@ -138,13 +162,16 @@
 
   function updateGravityIndicator() {
     const visible = currentLevel().gravityRotation && state !== "menu" && state !== "won" && state !== "lost";
+    const warning = visible && gravityActions === GRAVITY_ACTIONS_PER_TURN - 1;
     gravityIndicator.hidden = !visible;
+    gravityIndicator.classList.toggle("is-warning", warning);
+    gravityWarning.hidden = !warning;
     gravityDirectionLabel.textContent = GRAVITY_DIRECTIONS[gravityDirectionIndex].name;
     gravityActionCountLabel.textContent = String(gravityActions);
     gravityArrow.style.setProperty("--gravity-angle", `${gravityQuarterTurns * 90}deg`);
     gravityIndicator.setAttribute(
       "aria-label",
-      `Gravity points ${GRAVITY_DIRECTIONS[gravityDirectionIndex].name.toLowerCase()}. ${GRAVITY_ACTIONS_PER_TURN - gravityActions} player actions until the next turn.`,
+      `Gravity points ${GRAVITY_DIRECTIONS[gravityDirectionIndex].name.toLowerCase()}. ${warning ? "Gravity shifts after the next action." : `${GRAVITY_ACTIONS_PER_TURN - gravityActions} player actions until the next turn.`}`,
     );
   }
 
@@ -257,19 +284,35 @@
   }
 
   function layoutNodes() {
-    if (nodes.length !== 2) return;
+    if (!nodes.length) return;
     if (currentLevel().tutorial) {
       nodes[0].x = width / 2 - 100;
       nodes[1].x = width / 2 + 100;
+      nodes[0].y = height * 0.52;
+      nodes[1].y = height * 0.52;
+    } else if (currentLevel().nodeLayout) {
+      nodes.forEach((node, index) => {
+        node.x = width * currentLevel().nodeLayout[index].x;
+        node.y = height * currentLevel().nodeLayout[index].y;
+      });
     } else {
       nodes[0].x = width * 0.16;
       nodes[1].x = width * 0.84;
+      nodes[0].y = height * 0.52;
+      nodes[1].y = height * 0.52;
     }
-    nodes[0].y = height * 0.52;
-    nodes[1].y = height * 0.52;
   }
 
   function layoutObstacles() {
+    if (currentLevel().expandedLayout) {
+      obstacles = expandedObstacleLayout.map((obstacle) => ({
+        ...obstacle,
+        x: width * obstacle.x,
+        y: height * obstacle.y,
+      }));
+      return;
+    }
+
     const orbit = Math.min(width, height) * 0.25;
     const centerX = width / 2;
     const centerY = height * 0.52;
@@ -279,6 +322,84 @@
       x: centerX + Math.cos(obstacle.angle) * orbit,
       y: centerY + Math.sin(obstacle.angle) * orbit,
     }));
+  }
+
+  function layoutMainspringCoils() {
+    if (!mainspringCoils.length) return;
+    mainspringCoils.forEach((coil) => {
+      coil.y = height * coil.trackRatio;
+    });
+    const coil = mainspringCoils[activeCoilIndex];
+    if (!coil || (coilState !== "warning" && coilState !== "slipping")) return;
+    const bounds = arenaBounds();
+    coilStartX = coilDirection > 0 ? bounds.left + coil.radius : bounds.right - coil.radius;
+    coilEndX = coilDirection > 0 ? bounds.right - coil.radius : bounds.left + coil.radius;
+    const progress = coilState === "slipping" ? Math.min(1, coilSlipElapsed / COIL_SLIP_DURATION) : 0;
+    coil.x = coilStartX + (coilEndX - coilStartX) * progress;
+  }
+
+  function initializeMainspringCoils() {
+    if (!currentLevel().slippingCoils) {
+      mainspringCoils = [];
+      coilState = "inactive";
+      coilTimer = 0;
+      return;
+    }
+
+    mainspringCoils = [
+      { id: "A", trackRatio: 0.39, x: 0, y: 0, radius: 15 },
+      { id: "B", trackRatio: 0.80, x: 0, y: 0, radius: 15 },
+    ];
+    coilState = "waiting";
+    coilTimer = COIL_INITIAL_DELAY;
+    activeCoilIndex = 0;
+    coilDirection = 1;
+    coilSlipElapsed = 0;
+    coilPasses = 0;
+    layoutMainspringCoils();
+  }
+
+  function beginMainspringWarning() {
+    const coil = mainspringCoils[activeCoilIndex];
+    const bounds = arenaBounds();
+    coilDirection = coilPasses % 2 === 0 ? 1 : -1;
+    coilStartX = coilDirection > 0 ? bounds.left + coil.radius : bounds.right - coil.radius;
+    coilEndX = coilDirection > 0 ? bounds.right - coil.radius : bounds.left + coil.radius;
+    coil.x = coilStartX;
+    coilState = "warning";
+    coilTimer = COIL_WARNING_DURATION;
+    announcements.textContent = `Mainspring coil ${coil.id} warning. Move clear of the flashing track.`;
+  }
+
+  function updateMainspringCoils(dt) {
+    if (!currentLevel().slippingCoils || !mainspringCoils.length) return;
+    if (coilState === "waiting") {
+      coilTimer -= dt;
+      if (coilTimer <= 0) beginMainspringWarning();
+      return;
+    }
+    if (coilState === "warning") {
+      coilTimer -= dt;
+      if (coilTimer <= 0) {
+        coilState = "slipping";
+        coilSlipElapsed = 0;
+        announcements.textContent = `Mainspring coil ${mainspringCoils[activeCoilIndex].id} is slipping. Clear its track.`;
+      }
+      return;
+    }
+    if (coilState !== "slipping") return;
+
+    coilSlipElapsed = Math.min(COIL_SLIP_DURATION, coilSlipElapsed + dt);
+    const progress = coilSlipElapsed / COIL_SLIP_DURATION;
+    const easedProgress = progress * progress * (3 - 2 * progress);
+    mainspringCoils[activeCoilIndex].x = coilStartX + (coilEndX - coilStartX) * easedProgress;
+    if (coilSlipElapsed >= COIL_SLIP_DURATION) {
+      coilState = "waiting";
+      coilTimer = COIL_REST_DURATION;
+      coilPasses++;
+      activeCoilIndex = (activeCoilIndex + 1) % mainspringCoils.length;
+      announcements.textContent = "The slipping coil has passed. Watch the second rail.";
+    }
   }
 
   function overlapsObstacle(x, y, clearance = 0) {
@@ -379,10 +500,15 @@
     const margin = 30;
     let x = width / 2;
     let y = height / 2;
-    for (let attempt = 0; attempt < 30; attempt++) {
+    for (let attempt = 0; attempt < 100; attempt++) {
       x = rand(margin, Math.max(margin + 1, width - margin));
       y = rand(80, Math.max(81, height - margin));
-      if (Math.hypot(x - player.x, y - player.y) >= 90 && !overlapsObstacle(x, y, player.radius + 12)) {
+      const separateEmbers = coolingEmbers.every((ember) => Math.hypot(x - ember.x, y - ember.y) >= 58);
+      const separateNodes = nodes.every((node) => Math.hypot(x - node.x, y - node.y) >= 54);
+      if (Math.hypot(x - player.x, y - player.y) >= 90
+        && separateEmbers
+        && separateNodes
+        && !overlapsObstacle(x, y, player.radius + 12)) {
         return { x, y };
       }
     }
@@ -459,6 +585,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     layoutObstacles();
     layoutNodes();
+    layoutMainspringCoils();
     const bounds = arenaBounds();
     if (oldWidth && oldHeight) {
       player.x = clamp(player.x / oldWidth * width, bounds.left + player.radius, bounds.right - player.radius);
@@ -515,16 +642,26 @@
     storedHeat = 0;
     totalHeatCollected = 0;
     auxiliaryDoorOpen = false;
-    nodes = [
-      { id: "A", x: 0, y: 0, radius: 19, energy: 0, flash: 0, pulse: 0 },
-      { id: "B", x: 0, y: 0, radius: 19, energy: 0, flash: 0, pulse: 0 },
-    ];
+    nodes = Array.from({ length: level.nodeCount || 2 }, (_, index) => ({
+      id: String.fromCharCode(65 + index),
+      x: 0,
+      y: 0,
+      radius: 19,
+      energy: 0,
+      flash: 0,
+      pulse: 0,
+    }));
     layoutNodes();
     separatePlayerFromObstacles();
     hazards = [];
+    initializeMainspringCoils();
     health = 3;
     elapsed = 0;
     if (level.fixedEmbers) spawnTrainingEmbers();
+    else if (level.initialEmbers) {
+      for (let index = 0; index < level.initialEmbers; index++) spawnEmber();
+      emberClock = 2.2;
+    }
     else {
       spawnStarterEmber();
       emberClock = 2.2;
@@ -540,7 +677,7 @@
     announcements.textContent = level.tutorial
       ? "The First Spark tutorial started. Collect heat, charge both pallets, and open the auxiliary door."
       : level.gravityRotation
-        ? `${level.name} expedition started. Gravity turns clockwise every fifth move or E interaction; follow the direction indicator.`
+        ? `${level.name} started with three pallets. Gravity turns every fifth move or E interaction; avoid the warning-lit mainspring track.`
         : `${level.name} expedition started. Collect heat and charge both thermopile nodes.`;
     updateTutorial();
     updateGravityIndicator();
@@ -580,7 +717,7 @@
           : activeLevelIndex === LEVELS.length - 1
             ? "All five levels are complete."
             : "Your expedition progress is preserved.";
-        overlayCopy.textContent = `Both thermopile nodes are charged and the auxiliary door is open. You escaped with ${health} ${health === 1 ? "heart" : "hearts"} remaining. ${progressMessage}${completion.saved ? "" : " Progress could not be saved in this browser."}`;
+        overlayCopy.textContent = `All ${nodes.length} thermopile pallets are charged and the auxiliary door is open. You escaped with ${health} ${health === 1 ? "heart" : "hearts"} remaining. ${progressMessage}${completion.saved ? "" : " Progress could not be saved in this browser."}`;
         primaryAction.innerHTML = 'Play again <span aria-hidden="true">↻</span>';
       }
       overlayAction = "restart";
@@ -651,10 +788,11 @@
   }
 
   function updateAuxiliaryDoor() {
-    const nowOpen = nodes.length === 2 && nodes.every((node) => node.energy >= currentLevel().nodeEnergy);
+    const nowOpen = nodes.length === (currentLevel().nodeCount || 2)
+      && nodes.every((node) => node.energy >= currentLevel().nodeEnergy);
     if (nowOpen && !auxiliaryDoorOpen) {
       auxiliaryDoorOpen = true;
-      announcements.textContent = "Both pallets are charged. The auxiliary door is open; reach it and press E.";
+      announcements.textContent = "All thermal pallets are charged. The auxiliary emergency door is open; reach it and press E.";
       if (currentLevel().tutorial) showOverlay("won");
     }
   }
@@ -687,7 +825,7 @@
     }
     if (interaction.type === "ember") collectHeat(interaction.target);
     else if (interaction.type === "node") transferHeatToNode(interaction.target);
-    else if (!auxiliaryDoorOpen) announcements.textContent = "The auxiliary door is sealed. Charge both pallets first.";
+    else if (!auxiliaryDoorOpen) announcements.textContent = `The auxiliary door is sealed. Charge all ${nodes.length} pallets first.`;
     else showOverlay("won");
   }
 
@@ -794,7 +932,7 @@
     });
     emberClock -= dt;
     hazardClock -= dt;
-    if (!currentLevel().fixedEmbers && emberClock <= 0 && coolingEmbers.length < 6) {
+    if (!currentLevel().fixedEmbers && emberClock <= 0 && coolingEmbers.length < (currentLevel().maxEmbers || 6)) {
       spawnEmber();
       emberClock = rand(1.05, 1.55);
     }
@@ -802,6 +940,7 @@
       spawnHazard();
       hazardClock = Math.max(1.3, rand(currentLevel().hazardInterval - 0.45, currentLevel().hazardInterval + 0.45) - totalHeatCollected * 0.025);
     }
+    updateMainspringCoils(dt);
 
     coolingEmbers.forEach((ember) => {
       ember.life += dt;
@@ -837,6 +976,20 @@
           if (health <= 0) { showOverlay("lost"); return; }
           break;
         }
+      }
+    }
+    if (state === "running" && coilState === "slipping" && player.invulnerable <= 0) {
+      const coil = mainspringCoils[activeCoilIndex];
+      if (Math.hypot(player.x - coil.x, player.y - coil.y) < player.radius + coil.radius) {
+        const pushX = player.x - coil.x || -coilDirection;
+        const pushY = player.y - coil.y || -0.5;
+        const pushLength = Math.hypot(pushX, pushY);
+        health--;
+        player.invulnerable = 1.5;
+        player.velocityX = pushX / pushLength * 260;
+        player.velocityY = pushY / pushLength * 260;
+        announcements.textContent = `The slipping mainspring struck you. ${health} ${health === 1 ? "life" : "lives"} remaining.`;
+        if (health <= 0) { showOverlay("lost"); return; }
       }
     }
   }
@@ -1205,7 +1358,8 @@
     } else if (interaction.type === "node") {
       label = storedHeat > 0 ? `E  FEED PALLET ${interaction.target.id}` : "COLLECT HEAT FIRST";
     } else {
-      label = auxiliaryDoorOpen ? "E  ENTER AUXILIARY DOOR" : "CHARGE BOTH PALLETS";
+      const palletLabel = nodes.length === 2 ? "BOTH" : "ALL";
+      label = auxiliaryDoorOpen ? "E  ENTER AUXILIARY DOOR" : `CHARGE ${palletLabel} PALLETS`;
     }
     ctx.save();
     ctx.font = "8px 'DM Mono', Consolas, monospace";
@@ -1224,6 +1378,77 @@
     ctx.fillStyle = auxiliaryDoorOpen && interaction.type === "door" ? "#ffd28c" : "#ddc59b";
     ctx.fillText(label, x + boxWidth / 2, y + 9);
     ctx.restore();
+  }
+
+  function drawMainspringCoils() {
+    if (!mainspringCoils.length) return;
+    const bounds = arenaBounds();
+    const warningPulse = 0.55 + Math.sin(ambientTime * 10) * 0.25;
+    mainspringCoils.forEach((coil, index) => {
+      const active = index === activeCoilIndex;
+      const warning = active && coilState === "warning";
+      const slipping = active && coilState === "slipping";
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(bounds.left + 18, coil.y);
+      ctx.lineTo(bounds.right - 18, coil.y);
+      ctx.strokeStyle = warning
+        ? `rgba(255, 139, 66, ${warningPulse})`
+        : slipping
+          ? "rgba(255, 147, 70, .82)"
+          : "rgba(160, 119, 62, .28)";
+      ctx.lineWidth = warning || slipping ? 3 : 1.5;
+      ctx.setLineDash(warning || slipping ? [7, 5] : [3, 7]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      [bounds.left + 18, bounds.right - 18].forEach((x) => {
+        ctx.beginPath();
+        ctx.arc(x, coil.y, 3, 0, Math.PI * 2);
+        ctx.fillStyle = warning ? "#ff9a54" : "#8a6b3f";
+        ctx.fill();
+      });
+
+      if (warning) {
+        ctx.font = "8px 'DM Mono', Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillStyle = "#ffb274";
+        ctx.shadowColor = "#e66f38";
+        ctx.shadowBlur = 8;
+        ctx.fillText(`COIL ${coil.id} SLIPS IN ${Math.max(0, coilTimer).toFixed(1)}s`, width / 2, coil.y - 10);
+        ctx.shadowBlur = 0;
+      }
+
+      if (warning || slipping) {
+        ctx.translate(coil.x, coil.y);
+        ctx.rotate(slipping ? coilSlipElapsed * 8 : ambientTime * 0.8);
+        for (let tooth = 0; tooth < 8; tooth++) {
+          ctx.save();
+          ctx.rotate(tooth * Math.PI / 4);
+          ctx.fillStyle = slipping ? "#d8874b" : "#b88a4c";
+          ctx.fillRect(-2, -coil.radius - 3, 4, 7);
+          ctx.restore();
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, coil.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#33291c";
+        ctx.fill();
+        ctx.strokeStyle = slipping ? "#ffad68" : "#d3a05a";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, coil.radius * 0.55, 0, Math.PI * 2);
+        ctx.strokeStyle = "#e5ba72";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 3, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffb274";
+        ctx.fill();
+      }
+      ctx.restore();
+    });
   }
 
   function drawHazard(hazard) {
@@ -1348,16 +1573,17 @@
     ctx.stroke();
 
     ctx.fillStyle = highContrast ? "#ded0b3" : "#a7926f";
-    ctx.font = "9px 'DM Mono', Consolas, monospace";
+    ctx.font = nodes.length > 2 ? "8px 'DM Mono', Consolas, monospace" : "9px 'DM Mono', Consolas, monospace";
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    const nodeA = nodes[0]?.energy || 0;
-    const nodeB = nodes[1]?.energy || 0;
     ctx.fillStyle = "#e7bb78";
-    ctx.fillText(`A ${nodeA}/${currentLevel().nodeEnergy}`, padding + 1, 30);
-    ctx.fillText(`B ${nodeB}/${currentLevel().nodeEnergy}`, 70, 30);
+    const nodeSpacing = nodes.length > 2 ? 37 : 52;
+    nodes.forEach((node, index) => {
+      ctx.fillText(`${node.id} ${node.energy}/${currentLevel().nodeEnergy}`, padding + index * nodeSpacing, 30);
+    });
     ctx.fillStyle = highContrast ? "#ded0b3" : "#a7926f";
-    ctx.fillText(`HEAT ${storedHeat}/${HEAT_CAPACITY}`, 124, 30);
+    const heatX = padding + nodes.length * nodeSpacing + 1;
+    ctx.fillText(`HEAT ${storedHeat}/${HEAT_CAPACITY}`, heatX, 30);
 
     const timeLabel = `${String(Math.ceil(currentLevel().duration - elapsed)).padStart(2, "0")}s`;
     ctx.textAlign = "right";
@@ -1389,6 +1615,7 @@
       drawAuxiliaryDoor();
       nodes.forEach(drawThermopileNode);
       coolingEmbers.forEach(drawCoolingEmber);
+      drawMainspringCoils();
       hazards.forEach(drawHazard);
       drawPlayer();
       drawInteractionPrompt();

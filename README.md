@@ -1,6 +1,6 @@
 # G0983: Horology Thermopile
 
-A self-contained, pocketwatch-inspired arcade game built with vanilla HTML, CSS, and JavaScript. Choose a chamber, collect heat from cooling embers, charge both thermopile pallets, and open the auxiliary door before time runs out. Avoid the blue-steel pursuers; three collisions end the expedition.
+A self-contained, pocketwatch-inspired arcade game built with vanilla HTML, CSS, and JavaScript. Choose a chamber, collect heat from cooling embers, charge every required thermopile pallet, and open the auxiliary door before time runs out. Avoid the blue-steel pursuers; three collisions end the expedition.
 
 ## Run locally
 
@@ -27,7 +27,9 @@ The introductory **The First Spark** level has two fixed cooling embers, one hea
 
 The five expeditions are **The First Spark**, **Gravity Shift**, **The Thermal Circuit**, **The Slipping Mainspring**, and **The Final Escapement**. Only The First Spark is initially unlocked. Completing a level unlocks the next one; completed levels remain available to replay. Completion progress is saved in this browser with `localStorage`.
 
-In **Gravity Shift**, each directional key press or heat interaction counts as one action. After every fifth action, gravity turns clockwise through down, left, up, and right. The explorer, embers, and pursuers respond to the changing pull; use the on-screen indicator and move against it to get clear of a wall.
+In **Gravity Shift**, charge all three pallets with two heat units each, then enter the auxiliary emergency door within 105 seconds. Four cooling embers are present at the start and more appear over time. Each directional key press or heat interaction counts as one action; after every fifth action, gravity turns clockwise through down, left, up, and right. The explorer, embers, and pursuers respond to the changing pull, so use the on-screen indicator and move against it to get clear of a wall.
+
+Two mainspring coils sweep along separate rails in **Gravity Shift**. Each pass has a visible warning before the coil moves across the chamber; leave its flashing track to avoid damage and knockback.
 
 ## Main menu
 
