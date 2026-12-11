@@ -19,12 +19,14 @@ You can also serve the folder with any static HTTP server. The game has no build
 - **Restart:** R, or use the on-screen button after a round.
 - **Touch:** hold the directional buttons and tap **E · Interact** below the game.
 
-The heat store holds four units. Each pallet requires two, three, or four units depending on the selected chamber.
+The heat store holds four units. The First Spark needs one unit per pallet; the later chambers require three or four units per pallet.
+
+The introductory **The First Spark** level has two fixed cooling embers, one heat unit per pallet, a short on-screen tutorial, and no pursuers or rotating gearwork. Charging both pallets opens the auxiliary door and completes the level.
 
 ## Main menu
 
-- **Play Game** starts the Brassworks expedition by default, or your last selected chamber.
-- **Level Selection** opens the Conservatory, Brassworks, and Deep Freeze chambers.
+- **Play Game** starts The First Spark by default, or your last selected chamber.
+- **Level Selection** opens The First Spark, The Brassworks, and The Deep Freeze.
 - **How to Play** opens the field manual.
 - **Settings** toggles reduced motion and high-contrast visuals.
 - Credits are displayed on the main menu.

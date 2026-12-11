@@ -118,6 +118,34 @@ h1 span { color: #c58f4b; }
   background: #100f0c;
 }
 canvas { display: block; width: 100%; height: 100%; }
+.tutorial-banner {
+  position: absolute;
+  z-index: 1;
+  top: 68px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(460px, calc(100% - 34px));
+  min-height: 36px;
+  padding: 7px 12px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(189, 145, 78, .55);
+  border-radius: 3px;
+  background: rgba(17, 15, 11, .88);
+  box-shadow: 0 4px 14px #0005, inset 0 1px #e6bd7740;
+  color: #c9b99b;
+  font-size: 10px;
+  line-height: 1.4;
+  animation: tutorial-arrive .25s ease both;
+}
+.tutorial-banner[hidden] { display: none; }
+.tutorial-step {
+  flex: 0 0 auto;
+  color: #e7ae60;
+  font: 8px var(--mono);
+  letter-spacing: .1em;
+}
 
 .game-overlay {
   position: absolute;
@@ -332,6 +360,7 @@ canvas { display: block; width: 100%; height: 100%; }
 .return-menu-button:hover { color: #e7bb78; }
 
 @keyframes screen-arrive { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes tutorial-arrive { from { opacity: 0; } to { opacity: 1; } }
 @keyframes watch-breathe { 50% { box-shadow: 0 0 0 5px #17140f, 0 0 0 6px #80623a, 0 0 30px #d2803040; } }
 @keyframes hand-tick { to { transform: rotate(398deg); } }
 .overlay-card {

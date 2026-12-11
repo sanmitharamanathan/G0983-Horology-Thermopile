@@ -29,9 +29,13 @@
           <button class="pause-button" id="pauseButton" type="button" aria-label="Pause game" hidden>Pause <span aria-hidden="true">Ⅱ</span></button>
         </div>
         <div class="canvas-wrap">
-          <canvas id="gameCanvas" aria-label="Game field. Steer the brass explorer, use E to collect cooling embers and charge both pallets, and avoid solid gears and blue-steel pursuers within the chamber walls.">
+          <canvas id="gameCanvas" aria-label="Game field. Steer the brass explorer, collect cooling embers and charge both thermal pallets with E, then open the auxiliary door. Stay within the chamber walls.">
             Your browser does not support HTML Canvas.
           </canvas>
+          <div class="tutorial-banner" id="tutorialBanner" role="status" aria-live="polite" hidden>
+            <span class="tutorial-step" id="tutorialStepLabel">STEP 01 / 03</span>
+            <span id="tutorialText">Find a cooling ember and press E to collect its heat.</span>
+          </div>
           <div class="game-overlay" id="gameOverlay">
             <section class="view-screen menu-screen" id="homeScreen" aria-labelledby="menuTitle">
               <div class="menu-main">
@@ -74,9 +78,9 @@
               <p class="screen-intro">Every chamber has its own rhythm. Select a level to wind the mechanism.</p>
               <div class="level-grid">
                 <button class="level-card" type="button" data-level="0">
-                  <span class="level-index">I <span>· GENTLE</span></span><strong>The Conservatory</strong>
-                  <span class="level-description">A forgiving first encounter. Room to find your footing.</span>
-                  <span class="level-stats"><span>02 / PALLET</span><span>90 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
+                  <span class="level-index">I <span>· INTRODUCTORY</span></span><strong>The First Spark</strong>
+                  <span class="level-description">A quiet first winding. Learn the thermopile, then open the door.</span>
+                  <span class="level-stats"><span>01 / PALLET</span><span>120 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
                 </button>
                 <button class="level-card level-card-featured" type="button" data-level="1">
                   <span class="level-index">II <span>· BALANCED</span></span><strong>The Brassworks</strong>

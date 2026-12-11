@@ -7,6 +7,9 @@
   const overlay = document.querySelector("#gameOverlay");
   const screens = [...document.querySelectorAll(".view-screen")];
   const homeScreen = document.querySelector("#homeScreen");
+  const tutorialBanner = document.querySelector("#tutorialBanner");
+  const tutorialStepLabel = document.querySelector("#tutorialStepLabel");
+  const tutorialText = document.querySelector("#tutorialText");
   const overlayEyebrow = document.querySelector("#overlayEyebrow");
   const overlayTitle = document.querySelector("#overlayTitle");
   const overlayCopy = document.querySelector("#overlayCopy");
@@ -20,9 +23,9 @@
   const highContrastToggle = document.querySelector("#highContrastToggle");
 
   const LEVELS = [
-    { roman: "I", name: "The Conservatory", nodeEnergy: 2, duration: 90, hazardInterval: 3.7, maxHazardSpeed: 68, maxHazards: 2 },
-    { roman: "II", name: "The Brassworks", nodeEnergy: 3, duration: 75, hazardInterval: 2.9, maxHazardSpeed: 82, maxHazards: 4 },
-    { roman: "III", name: "The Deep Freeze", nodeEnergy: 4, duration: 65, hazardInterval: 2.15, maxHazardSpeed: 98, maxHazards: 5 },
+    { roman: "I", name: "The First Spark", nodeEnergy: 1, duration: 120, hazardInterval: Infinity, maxHazardSpeed: 0, maxHazards: 0, tutorial: true, fixedEmbers: true, rotateGears: false },
+    { roman: "II", name: "The Brassworks", nodeEnergy: 3, duration: 75, hazardInterval: 2.9, maxHazardSpeed: 82, maxHazards: 4, tutorial: false, fixedEmbers: false, rotateGears: true },
+    { roman: "III", name: "The Deep Freeze", nodeEnergy: 4, duration: 65, hazardInterval: 2.15, maxHazardSpeed: 98, maxHazards: 5, tutorial: false, fixedEmbers: false, rotateGears: true },
   ];
   const HEAT_CAPACITY = 4;
   const keys = new Set();
@@ -57,7 +60,7 @@
   let height = 0;
   let dpr = 1;
   let state = "menu";
-  let activeLevelIndex = 1;
+  let activeLevelIndex = 0;
   let player = {
     x: 0,
     y: 0,
@@ -99,9 +102,14 @@
 
   function layoutNodes() {
     if (nodes.length !== 2) return;
-    nodes[0].x = width * 0.16;
+    if (currentLevel().tutorial) {
+      nodes[0].x = width / 2 - 100;
+      nodes[1].x = width / 2 + 100;
+    } else {
+      nodes[0].x = width * 0.16;
+      nodes[1].x = width * 0.84;
+    }
     nodes[0].y = height * 0.52;
-    nodes[1].x = width * 0.84;
     nodes[1].y = height * 0.52;
   }
 
@@ -111,6 +119,7 @@
     const centerY = height * 0.52;
     obstacles = obstacleLayout.map((obstacle) => ({
       ...obstacle,
+      radius: currentLevel().tutorial ? obstacle.radius - 5 : obstacle.radius,
       x: centerX + Math.cos(obstacle.angle) * orbit,
       y: centerY + Math.sin(obstacle.angle) * orbit,
     }));
@@ -194,6 +203,7 @@
     document.querySelector(".game-panel").className = "game-panel";
     statusText.textContent = "STANDBY";
     announcements.textContent = "Main menu.";
+    updateTutorial();
     draw();
   }
 
@@ -201,6 +211,39 @@
     toggle.setAttribute("aria-pressed", String(enabled));
     toggle.querySelector("strong").textContent = enabled ? "ON" : "OFF";
     document.body.classList.toggle(className, enabled);
+  }
+
+  function updateTutorial() {
+    if (!currentLevel().tutorial || state !== "running") {
+      tutorialBanner.hidden = true;
+      return;
+    }
+
+    tutorialBanner.hidden = false;
+    const charged = nodes.reduce((sum, node) => sum + node.energy, 0);
+    let step;
+    let message;
+    if (auxiliaryDoorOpen) {
+      step = "03 / 03";
+      message = "Both pallets are charged. The auxiliary door is open — the First Spark is complete.";
+    } else if (charged === 0 && storedHeat === 0 && totalHeatCollected === 0) {
+      step = "01 / 03";
+      message = "Find a cooling ember. Move close and press E to collect its heat.";
+    } else if (charged === 0 && storedHeat > 0) {
+      step = "02 / 03";
+      message = "Carry the stored heat to either pallet and press E to transfer one unit.";
+    } else if (charged > 0 && storedHeat > 0) {
+      step = "03 / 03";
+      message = "Feed the other pallet with your remaining heat. The auxiliary door will open.";
+    } else if (charged > 0) {
+      step = "03 / 03";
+      message = "Find the second cooling ember with E, then deliver its heat to the other pallet.";
+    } else {
+      step = "01 / 03";
+      message = "Find a cooling ember. Move close and press E to collect its heat.";
+    }
+    tutorialStepLabel.textContent = `STEP ${step}`;
+    tutorialText.textContent = message;
   }
 
   function resize() {
@@ -260,6 +303,7 @@
       moving: false,
       invulnerable: 0,
     };
+    layoutObstacles();
     coolingEmbers = [];
     storedHeat = 0;
     totalHeatCollected = 0;
@@ -269,12 +313,16 @@
       { id: "B", x: 0, y: 0, radius: 19, energy: 0, flash: 0, pulse: 0 },
     ];
     layoutNodes();
+    separatePlayerFromObstacles();
     hazards = [];
     health = 3;
     elapsed = 0;
-    spawnStarterEmber();
-    emberClock = 2.2;
-    hazardClock = Math.max(1.5, level.hazardInterval - 0.5);
+    if (level.fixedEmbers) spawnTrainingEmbers();
+    else {
+      spawnStarterEmber();
+      emberClock = 2.2;
+    }
+    hazardClock = level.maxHazards === 0 ? Infinity : Math.max(1.5, level.hazardInterval - 0.5);
     gameTime = 0;
     keys.clear();
     heldPointers.clear();
@@ -282,7 +330,10 @@
     pauseButton.hidden = false;
     document.querySelector(".game-panel").className = "game-panel is-running";
     statusText.textContent = `LEVEL ${level.roman}`;
-    announcements.textContent = `${level.name} expedition started. Collect heat and charge both thermopile nodes.`;
+    announcements.textContent = level.tutorial
+      ? "The First Spark tutorial started. Collect heat, charge both pallets, and open the auxiliary door."
+      : `${level.name} expedition started. Collect heat and charge both thermopile nodes.`;
+    updateTutorial();
     draw();
   }
 
@@ -294,6 +345,7 @@
     keys.clear();
     heldPointers.clear();
     document.querySelector(".game-panel").className = `game-panel ${nextState === "paused" ? "is-paused" : ""}`;
+    updateTutorial();
     if (nextState === "paused") {
       overlayEyebrow.textContent = "MECHANISM ON HOLD";
       overlayTitle.innerHTML = "Time stands<br><span>still.</span>";
@@ -303,10 +355,17 @@
       statusText.textContent = "PAUSED";
       announcements.textContent = "Game paused.";
     } else if (nextState === "won") {
-      overlayEyebrow.textContent = "THERMAL BALANCE RESTORED";
-      overlayTitle.innerHTML = "Flame<br><span>secured.</span>";
-      overlayCopy.textContent = `Both thermopile nodes are charged and the auxiliary door is open. You escaped with ${health} ${health === 1 ? "heart" : "hearts"} remaining.`;
-      primaryAction.innerHTML = 'Play again <span aria-hidden="true">↻</span>';
+      if (currentLevel().tutorial) {
+        overlayEyebrow.textContent = "LEVEL I COMPLETE";
+        overlayTitle.innerHTML = "First Spark<br><span>rekindled.</span>";
+        overlayCopy.textContent = "Both thermal pallets are charged and the auxiliary door is open. The Horology Thermopile is alive.";
+        primaryAction.innerHTML = 'Replay The First Spark <span aria-hidden="true">↻</span>';
+      } else {
+        overlayEyebrow.textContent = "THERMAL BALANCE RESTORED";
+        overlayTitle.innerHTML = "Flame<br><span>secured.</span>";
+        overlayCopy.textContent = `Both thermopile nodes are charged and the auxiliary door is open. You escaped with ${health} ${health === 1 ? "heart" : "hearts"} remaining.`;
+        primaryAction.innerHTML = 'Play again <span aria-hidden="true">↻</span>';
+      }
       overlayAction = "restart";
       statusText.textContent = "CYCLE COMPLETE";
       announcements.textContent = "You win. The thermopile is restored.";
@@ -332,6 +391,7 @@
       document.querySelector(".game-panel").className = "game-panel is-running";
       statusText.textContent = `LEVEL ${currentLevel().roman}`;
       announcements.textContent = "Game resumed.";
+      updateTutorial();
     }
   }
 
@@ -345,6 +405,7 @@
     storedHeat++;
     totalHeatCollected++;
     announcements.textContent = `Cooling ember collected. Heat stored: ${storedHeat} of ${HEAT_CAPACITY}.`;
+    updateTutorial();
     return true;
   }
 
@@ -365,6 +426,7 @@
     node.pulse = 1;
     announcements.textContent = `Pallet ${node.id} received heat: ${node.energy} of ${currentLevel().nodeEnergy}.`;
     updateAuxiliaryDoor();
+    updateTutorial();
     return true;
   }
 
@@ -373,6 +435,7 @@
     if (nowOpen && !auxiliaryDoorOpen) {
       auxiliaryDoorOpen = true;
       announcements.textContent = "Both pallets are charged. The auxiliary door is open; reach it and press E.";
+      if (currentLevel().tutorial) showOverlay("won");
     }
   }
 
@@ -416,6 +479,21 @@
     let position = { x: width / 2, y: height * 0.72 };
     if (overlapsObstacle(position.x, position.y, player.radius + 12)) position = findEmberPosition();
     coolingEmbers.push({ ...position, radius: 7, phase: rand(0, Math.PI * 2), life: 0 });
+  }
+
+  function spawnTrainingEmbers() {
+    const centerX = width / 2;
+    const centerY = height * 0.52;
+    const radius = 44;
+    [Math.PI / 10, Math.PI * 9 / 10].forEach((angle) => {
+      coolingEmbers.push({
+        x: centerX + Math.cos(angle) * radius,
+        y: centerY + Math.sin(angle) * radius,
+        radius: 7,
+        phase: rand(0, Math.PI * 2),
+        life: 0,
+      });
+    });
   }
 
   function spawnHazard() {
@@ -488,7 +566,7 @@
     });
     emberClock -= dt;
     hazardClock -= dt;
-    if (emberClock <= 0 && coolingEmbers.length < 6) {
+    if (!currentLevel().fixedEmbers && emberClock <= 0 && coolingEmbers.length < 6) {
       spawnEmber();
       emberClock = rand(1.05, 1.55);
     }
@@ -622,7 +700,8 @@
   }
 
   function drawBackground() {
-    const gearTime = reducedMotion ? 0 : (state === "running" ? gameTime : ambientTime);
+    const shouldRotateGears = state === "menu" || currentLevel().rotateGears;
+    const gearTime = reducedMotion || !shouldRotateGears ? 0 : (state === "running" ? gameTime : ambientTime);
     const gradient = ctx.createRadialGradient(width * 0.51, height * 0.52, 4, width * 0.51, height * 0.52, Math.max(width, height) * 0.76);
     gradient.addColorStop(0, "#21190f");
     gradient.addColorStop(0.52, "#15130f");
@@ -766,7 +845,10 @@
     ctx.strokeStyle = "rgba(196, 151, 83, .5)";
     ctx.lineWidth = 1;
     ctx.stroke();
-    drawGear(node.x, node.y, node.radius, reducedMotion ? 0 : gameTime * (node.id === "A" ? 0.32 : -0.32), 12);
+    const nodeRotation = reducedMotion || !currentLevel().rotateGears
+      ? 0
+      : gameTime * (node.id === "A" ? 0.32 : -0.32);
+    drawGear(node.x, node.y, node.radius, nodeRotation, 12);
 
     ctx.beginPath();
     ctx.arc(node.x, node.y, node.radius + 8, -Math.PI / 2, Math.PI * 1.5);
@@ -919,7 +1001,7 @@
     ctx.fill();
     ctx.save();
     ctx.translate(hazard.x, hazard.y);
-    const rotation = reducedMotion ? 0 : hazard.phase;
+    const rotation = reducedMotion || !currentLevel().rotateGears ? 0 : hazard.phase;
     drawGear(0, 0, hazard.radius + (reducedMotion ? 0 : Math.sin(hazard.phase) * 1.2), rotation, 9);
     ctx.beginPath();
     ctx.arc(0, 0, 3, 0, Math.PI * 2);
@@ -964,8 +1046,9 @@
       ctx.fill();
     }
 
-    drawGear(-11, 0, 5, reducedMotion ? 0 : gameTime * 1.8, 8);
-    drawGear(11, 0, 5, reducedMotion ? 0 : -gameTime * 1.8, 8);
+    const gearRotation = reducedMotion || !currentLevel().rotateGears ? 0 : gameTime * 1.8;
+    drawGear(-11, 0, 5, gearRotation, 8);
+    drawGear(11, 0, 5, -gearRotation, 8);
 
     ctx.beginPath();
     ctx.ellipse(0, 1, 9.5, 12, 0, 0, Math.PI * 2);
