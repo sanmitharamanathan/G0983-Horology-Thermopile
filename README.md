@@ -13,7 +13,7 @@ You can also serve the folder with any static HTTP server. The game has no build
 ## Controls
 
 - **Move:** arrow keys or W/A/S/D.
-- **Interact:** E to collect a nearby cooling ember, transfer one stored heat unit to a nearby pallet, or enter through the open auxiliary door.
+- **Interact:** E to collect a nearby cooling ember, transfer heat to a pallet, activate a circuit switch, or enter through the open auxiliary door. In The Thermal Circuit, inject stored heat at pallet A; connected pipes carry it to other nodes.
 - **Navigate the chamber:** avoid the solid brass gearwork and blue-steel pursuers; the inner frame marks the movement boundary.
 - **Pause or resume:** Escape or P, or use the Pause button.
 - **Restart:** R, or use the on-screen button after a round.
@@ -31,7 +31,9 @@ In **Gravity Shift**, charge all three pallets with two heat units each, then en
 
 Two mainspring coils sweep along separate rails in **Gravity Shift**. Each pass has a visible warning before the coil moves across the chamber; leave its flashing track to avoid damage and knockback.
 
-**The Thermal Circuit** adds a third pallet and four starting embers inside a branching brass-pipe network. The intact A–B conduit and its junctions light when either connected pallet receives heat; the on-canvas key marks energized routes in amber, idle or blocked routes in muted brass, and the broken C–A branch in red. A closed valve blocks one pathway, while the damaged branch flickers with sparks. Heat collection and pallet transfer still use E.
+**The Thermal Circuit** adds a third pallet and four starting embers inside a branching brass-pipe network. Inject collected heat at pallet A with E. Heat flows between nodes only over connected pipes; activate the A–B and B–C mechanical switches with E to open those branches. The damaged C–A branch still conducts, but leaks 28% of the energy each time heat crosses it. The HUD shows each node's changing energy and the damaged-pipe leak total; the door requires full nodes and both switches.
+
+The on-canvas circuit key marks energized routes in amber, idle or blocked routes in muted brass, and the damaged C–A branch in red. Junctions respond to node energy, and the damaged section flickers with sparks.
 
 ## Main menu
 

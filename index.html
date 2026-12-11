@@ -35,7 +35,7 @@
           <button class="pause-button" id="pauseButton" type="button" aria-label="Pause game" hidden>Pause <span aria-hidden="true">Ⅱ</span></button>
         </div>
         <div class="canvas-wrap">
-          <canvas id="gameCanvas" aria-label="Game field. Steer the brass explorer, collect cooling embers and charge every thermal pallet with E, then open the auxiliary door. Stay within the chamber walls.">
+          <canvas id="gameCanvas" aria-label="Game field. Steer the brass explorer, collect embers, operate pallets and circuit switches with E, and open the auxiliary door. Stay within the chamber walls.">
             Your browser does not support HTML Canvas.
           </canvas>
           <div class="tutorial-banner" id="tutorialBanner" role="status" aria-live="polite" hidden>
@@ -125,8 +125,8 @@
               <p class="screen-intro">The thermopile is cold. Draw heat from cooling embers, charge every pallet, and open the auxiliary door before time runs out.</p>
               <div class="manual-grid">
                 <article class="manual-item"><span class="manual-icon ember-icon" aria-hidden="true">✦</span><div><h3>Draw heat from cooling embers</h3><p>Stand near a cooling ember and press E to collect one unit. Your heat store holds up to four.</p></div></article>
-                <article class="manual-item"><span class="manual-icon gear-icon" aria-hidden="true">⚙</span><div><h3>Mind the mechanism</h3><p>The brass gears are solid — steer around them. In Gravity Shift, every fifth directional input or E interaction turns gravity clockwise; follow the indicator as the explorer, embers, and pursuers drift. Flashing mainspring tracks warn before a coil slips across the chamber. In The Thermal Circuit, amber pipes are energized, muted brass is idle, and red marks a damaged branch.</p></div></article>
-                <article class="manual-item"><span class="manual-icon clock-icon" aria-hidden="true">◷</span><div><h3>Charge each pallet</h3><p>Carry heat to any thermopile node and press E to transfer one unit. Fill every energy gauge.</p></div></article>
+                <article class="manual-item"><span class="manual-icon gear-icon" aria-hidden="true">⚙</span><div><h3>Mind the mechanism</h3><p>The brass gears are solid — steer around them. In Gravity Shift, every fifth directional input or E interaction turns gravity clockwise; follow the indicator as the explorer, embers, and pursuers drift. Flashing mainspring tracks warn before a coil slips across the chamber. In The Thermal Circuit, heat enters at pallet A, flows only through connected pipes, and leaks from the damaged red branch. Press E at the A–B and B–C switches to open both blocked pipes.</p></div></article>
+                <article class="manual-item"><span class="manual-icon clock-icon" aria-hidden="true">◷</span><div><h3>Charge each pallet</h3><p>Press E near a pallet to transfer one heat unit. In The Thermal Circuit, inject heat only at pallet A; connected pipes carry it onward. Fill every energy gauge and activate both bypass switches.</p></div></article>
                 <article class="manual-item"><span class="manual-icon door-icon" aria-hidden="true">⌑</span><div><h3>Open the auxiliary door</h3><p>Once every node is full, find the glowing door and press E to complete the expedition.</p></div></article>
               </div>
               <div class="control-strip"><span>MOVE <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span class="muted-word">OR</span> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span><span>PAUSE <kbd>ESC</kbd> <span class="muted-word">·</span> RESTART <kbd>R</kbd></span></div>
