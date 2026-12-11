@@ -32,7 +32,7 @@
   const LEVELS = [
     { roman: "I", name: "The First Spark", nodeEnergy: 1, duration: 120, hazardInterval: Infinity, maxHazardSpeed: 0, maxHazards: 0, tutorial: true, fixedEmbers: true, rotateGears: false, gravityRotation: false },
     { roman: "II", name: "Gravity Shift", nodeCount: 3, nodeLayout: [{ x: 0.18, y: 0.52 }, { x: 0.50, y: 0.66 }, { x: 0.82, y: 0.52 }], nodeEnergy: 2, duration: 105, hazardInterval: 4.2, maxHazardSpeed: 68, maxHazards: 2, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true, expandedLayout: true, slippingCoils: true },
-    { roman: "III", name: "The Thermal Circuit", nodeEnergy: 2, duration: 95, hazardInterval: 3.2, maxHazardSpeed: 80, maxHazards: 3, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
+    { roman: "III", name: "The Thermal Circuit", nodeCount: 3, nodeLayout: [{ x: 0.19, y: 0.33 }, { x: 0.81, y: 0.33 }, { x: 0.50, y: 0.70 }], nodeEnergy: 2, duration: 95, hazardInterval: 3.2, maxHazardSpeed: 80, maxHazards: 3, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false, thermalCircuit: true },
     { roman: "IV", name: "The Slipping Mainspring", nodeEnergy: 3, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
     { roman: "V", name: "The Final Escapement", nodeEnergy: 4, duration: 70, hazardInterval: 2.1, maxHazardSpeed: 98, maxHazards: 5, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
   ];
@@ -87,6 +87,37 @@
     { x: 0.25, y: 0.78, radius: 16, teeth: 9, rotation: 1.5, speed: -0.2 },
     { x: 0.75, y: 0.78, radius: 16, teeth: 9, rotation: 1.8, speed: 0.2 },
     { x: 0.50, y: 0.82, radius: 20, teeth: 12, rotation: 2.1, speed: -0.16 },
+  ];
+  const thermalCircuitObstacleLayout = [
+    { x: 0.50, y: 0.52, radius: 23, teeth: 12, rotation: 0.1, speed: 0.16 },
+    { x: 0.36, y: 0.45, radius: 15, teeth: 9, rotation: 0.3, speed: -0.21 },
+    { x: 0.64, y: 0.45, radius: 15, teeth: 9, rotation: 0.6, speed: 0.21 },
+    { x: 0.19, y: 0.53, radius: 14, teeth: 8, rotation: 0.9, speed: -0.24 },
+    { x: 0.81, y: 0.53, radius: 14, teeth: 8, rotation: 1.2, speed: 0.24 },
+    { x: 0.38, y: 0.84, radius: 14, teeth: 10, rotation: 1.5, speed: -0.2 },
+  ];
+  const thermalCircuitRoutes = [
+    {
+      from: "A",
+      to: "B",
+      points: [{ x: 0.19, y: 0.33 }, { x: 0.35, y: 0.33 }, { x: 0.50, y: 0.33 }, { x: 0.65, y: 0.33 }, { x: 0.81, y: 0.33 }],
+      junctions: [{ x: 0.50, y: 0.33 }],
+    },
+    {
+      from: "B",
+      to: "C",
+      points: [{ x: 0.81, y: 0.33 }, { x: 0.81, y: 0.48 }, { x: 0.68, y: 0.48 }, { x: 0.59, y: 0.59 }, { x: 0.50, y: 0.70 }],
+      junctions: [{ x: 0.81, y: 0.48 }, { x: 0.68, y: 0.48 }],
+      blockedAt: { x: 0.68, y: 0.48 },
+    },
+    {
+      from: "C",
+      to: "A",
+      points: [{ x: 0.50, y: 0.70 }, { x: 0.35, y: 0.70 }, { x: 0.19, y: 0.56 }, { x: 0.19, y: 0.33 }],
+      junctions: [{ x: 0.35, y: 0.70 }, { x: 0.19, y: 0.56 }],
+      damaged: true,
+      breakSegment: 1,
+    },
   ];
 
   let width = 0;
@@ -304,6 +335,15 @@
   }
 
   function layoutObstacles() {
+    if (currentLevel().thermalCircuit) {
+      obstacles = thermalCircuitObstacleLayout.map((obstacle) => ({
+        ...obstacle,
+        x: width * obstacle.x,
+        y: height * obstacle.y,
+      }));
+      return;
+    }
+
     if (currentLevel().expandedLayout) {
       obstacles = expandedObstacleLayout.map((obstacle) => ({
         ...obstacle,
@@ -678,7 +718,7 @@
       ? "The First Spark tutorial started. Collect heat, charge both pallets, and open the auxiliary door."
       : level.gravityRotation
         ? `${level.name} started with three pallets. Gravity turns every fifth move or E interaction; avoid the warning-lit mainspring track.`
-        : `${level.name} expedition started. Collect heat and charge both thermopile nodes.`;
+        : `${level.name} expedition started. Collect heat and charge all ${nodes.length} thermopile pallets.`;
     updateTutorial();
     updateGravityIndicator();
     draw();
@@ -1062,6 +1102,170 @@
     ctx.restore();
   }
 
+  function circuitRouteStatus(route) {
+    if (route.damaged) return "damaged";
+    if (route.blockedAt) return "inactive";
+    const from = nodes.find((node) => node.id === route.from);
+    const to = nodes.find((node) => node.id === route.to);
+    return from?.energy > 0 || to?.energy > 0 ? "active" : "inactive";
+  }
+
+  function traceThermalRoute(route) {
+    const points = route.points.map((point) => ({ x: width * point.x, y: height * point.y }));
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let index = 0; index < points.length - 1; index++) {
+      const start = points[index];
+      const end = points[index + 1];
+      if (route.damaged && index === route.breakSegment) {
+        const gapStart = 0.39;
+        const gapEnd = 0.61;
+        ctx.lineTo(start.x + (end.x - start.x) * gapStart, start.y + (end.y - start.y) * gapStart);
+        ctx.moveTo(start.x + (end.x - start.x) * gapEnd, start.y + (end.y - start.y) * gapEnd);
+      }
+      ctx.lineTo(end.x, end.y);
+    }
+    ctx.stroke();
+  }
+
+  function drawThermalJunction(point, color, size = 6) {
+    const x = width * point.x;
+    const y = height * point.y;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, size + 3, 0, Math.PI * 2);
+    ctx.fillStyle = "#21180f";
+    ctx.fill();
+    ctx.strokeStyle = "#8b693e";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, size, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 7;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.arc(x, y, 2, 0, Math.PI * 2);
+    ctx.fillStyle = "#f4d294";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCircuitBlockage(point) {
+    const x = width * point.x;
+    const y = height * point.y;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 11, 0, Math.PI * 2);
+    ctx.fillStyle = "#1a130d";
+    ctx.fill();
+    ctx.strokeStyle = "#c29450";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y - 6);
+    ctx.lineTo(x + 6, y + 6);
+    ctx.moveTo(x + 6, y - 6);
+    ctx.lineTo(x - 6, y + 6);
+    ctx.strokeStyle = "#d05e48";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.font = "6px 'DM Mono', Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "#d18b63";
+    ctx.fillText("BLOCKED", x, y + 13);
+    ctx.restore();
+  }
+
+  function drawThermalCircuit() {
+    if (!currentLevel().thermalCircuit) return;
+    const colors = {
+      active: "#ff9d4c",
+      inactive: "#76603e",
+      damaged: "#c94f48",
+    };
+
+    thermalCircuitRoutes.forEach((route) => {
+      const routeColor = colors[circuitRouteStatus(route)];
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 13;
+      ctx.strokeStyle = "#17120d";
+      traceThermalRoute(route);
+      ctx.lineWidth = 9;
+      ctx.strokeStyle = "#70512e";
+      traceThermalRoute(route);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = route.damaged ? "#c94f48" : routeColor;
+      ctx.setLineDash(route.damaged ? [6, 5] : []);
+      ctx.shadowColor = routeColor;
+      ctx.shadowBlur = routeColor === colors.active ? 9 : 0;
+      traceThermalRoute(route);
+      ctx.setLineDash([]);
+      ctx.shadowBlur = 0;
+
+      if (route.damaged) {
+        const start = route.points[route.breakSegment];
+        const end = route.points[route.breakSegment + 1];
+        const x = width * (start.x + (end.x - start.x) * 0.5);
+        const y = height * (start.y + (end.y - start.y) * 0.5);
+        const spark = 0.65 + Math.sin(ambientTime * 9) * 0.25;
+        ctx.globalAlpha = spark;
+        ctx.fillStyle = "#ffb05d";
+        ctx.shadowColor = "#e55343";
+        ctx.shadowBlur = 8;
+        for (let index = 0; index < 3; index++) {
+          const angle = ambientTime * 2 + index * Math.PI * 2 / 3;
+          ctx.beginPath();
+          ctx.arc(x + Math.cos(angle) * (4 + index), y + Math.sin(angle) * (4 + index), 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    });
+
+    thermalCircuitRoutes.forEach((route) => {
+      const color = colors[circuitRouteStatus(route)];
+      route.junctions.forEach((junction) => drawThermalJunction(junction, color, 4));
+      if (route.blockedAt) drawCircuitBlockage(route.blockedAt);
+    });
+
+    const damagedRoute = thermalCircuitRoutes.find((route) => route.damaged);
+    if (damagedRoute) {
+      const start = damagedRoute.points[damagedRoute.breakSegment];
+      const end = damagedRoute.points[damagedRoute.breakSegment + 1];
+      drawThermalJunction({
+        x: (start.x + end.x) / 2,
+        y: (start.y + end.y) / 2,
+      }, colors.damaged, 3);
+    }
+
+    ctx.save();
+    roundedRect(16, 64, 177, 19, 3);
+    ctx.fillStyle = "rgba(18, 14, 10, .88)";
+    ctx.fill();
+    ctx.font = "6px 'DM Mono', Consolas, monospace";
+    ctx.textBaseline = "middle";
+    [
+      { label: "ACTIVE", color: colors.active },
+      { label: "IDLE", color: colors.inactive },
+      { label: "DAMAGED", color: colors.damaged },
+    ].forEach((item, index) => {
+      const x = 23 + index * 58;
+      ctx.beginPath();
+      ctx.arc(x, 73.5, 2.3, 0, Math.PI * 2);
+      ctx.fillStyle = item.color;
+      ctx.fill();
+      ctx.fillStyle = "#c9b18b";
+      ctx.fillText(item.label, x + 5, 74);
+    });
+    ctx.restore();
+  }
+
   function drawMechanicalObstacles(gearTime) {
     obstacles.forEach((obstacle) => {
       ctx.save();
@@ -1162,6 +1366,7 @@
       drawGear(x, y, gear.radius, -gearTime * gear.speed * 0.6, 8 + (index % 3) * 2);
     });
     ctx.restore();
+    if (state !== "menu") drawThermalCircuit();
     drawMechanicalObstacles(gearTime);
 
     ctx.save();

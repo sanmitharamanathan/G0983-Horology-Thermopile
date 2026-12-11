@@ -31,6 +31,8 @@ In **Gravity Shift**, charge all three pallets with two heat units each, then en
 
 Two mainspring coils sweep along separate rails in **Gravity Shift**. Each pass has a visible warning before the coil moves across the chamber; leave its flashing track to avoid damage and knockback.
 
+**The Thermal Circuit** adds a third pallet and four starting embers inside a branching brass-pipe network. The intact A–B conduit and its junctions light when either connected pallet receives heat; the on-canvas key marks energized routes in amber, idle or blocked routes in muted brass, and the broken C–A branch in red. A closed valve blocks one pathway, while the damaged branch flickers with sparks. Heat collection and pallet transfer still use E.
+
 ## Main menu
 
 - **Play Game** starts the next unlocked expedition.
