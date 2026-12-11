@@ -88,6 +88,13 @@ h1 span { color: #c58f4b; }
   font-size: 8px;
 }
 .instrument-label { display: flex; align-items: center; gap: 9px; }
+.gravity-indicator { display: flex; align-items: center; gap: 5px; color: #b7a481; font: 7px var(--mono); letter-spacing: .08em; }
+.gravity-indicator[hidden] { display: none; }
+.gravity-label { color: #8e7c5e; }
+.gravity-arrow { display: grid; width: 18px; height: 18px; place-items: center; border: 1px solid #80613a; border-radius: 50%; color: #f0b968; font: 12px/1 var(--mono); transform: rotate(var(--gravity-angle, 0deg)); transition: transform .45s cubic-bezier(.2, .75, .25, 1); }
+.gravity-direction { min-width: 24px; color: #e0c58f; }
+.gravity-action-count { color: #8e7c5e; font-size: 7px; }
+.gravity-action-count span { color: #e0ad5d; }
 .bar-divider { color: #554936; }
 .status-light, .foot-dot {
   width: 6px;
@@ -494,6 +501,9 @@ kbd {
   .canvas-wrap { height: min(78vh, 650px); min-height: 520px; }
   .instrument-bar { padding: 0 12px; }
   .instrument-label { gap: 6px; font-size: 8px; }
+  .gravity-indicator { gap: 3px; font-size: 6px; letter-spacing: .03em; }
+  .gravity-arrow { width: 16px; height: 16px; font-size: 11px; }
+  .gravity-direction { min-width: 20px; }
   .instrument-foot { padding: 0 10px; font-size: 7px; letter-spacing: .04em; }
   .overlay-card { padding: 24px 4px; }
   .overlay-card h2 { font-size: 42px; }

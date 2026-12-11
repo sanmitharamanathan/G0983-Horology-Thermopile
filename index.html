@@ -26,6 +26,12 @@
       <section class="game-panel" aria-label="Horology Thermopile game">
         <div class="instrument-bar">
           <div class="instrument-label"><span class="status-light" aria-hidden="true"></span> THERMAL CHAMBER <span class="bar-divider">/</span> <span id="statusText">STANDBY</span></div>
+          <div class="gravity-indicator" id="gravityIndicator" aria-label="Gravity direction indicator" hidden>
+            <span class="gravity-label">GRAVITY</span>
+            <span class="gravity-arrow" id="gravityArrow" aria-hidden="true">↓</span>
+            <span class="gravity-direction" id="gravityDirectionLabel" aria-live="polite">DOWN</span>
+            <span class="gravity-action-count"><span id="gravityActionCount">0</span>/5</span>
+          </div>
           <button class="pause-button" id="pauseButton" type="button" aria-label="Pause game" hidden>Pause <span aria-hidden="true">Ⅱ</span></button>
         </div>
         <div class="canvas-wrap">
@@ -118,7 +124,7 @@
               <p class="screen-intro">The thermopile is cold. Draw heat from cooling embers, charge both pallets, and open the auxiliary door before time runs out.</p>
               <div class="manual-grid">
                 <article class="manual-item"><span class="manual-icon ember-icon" aria-hidden="true">✦</span><div><h3>Draw heat from cooling embers</h3><p>Stand near a cooling ember and press E to collect one unit. Your heat store holds up to four.</p></div></article>
-                <article class="manual-item"><span class="manual-icon gear-icon" aria-hidden="true">⚙</span><div><h3>Mind the mechanism</h3><p>The brass gears are solid — steer around them. Blue-steel pursuers deal damage; three hits end the expedition.</p></div></article>
+                <article class="manual-item"><span class="manual-icon gear-icon" aria-hidden="true">⚙</span><div><h3>Mind the mechanism</h3><p>The brass gears are solid — steer around them. In Gravity Shift, every fifth directional input or E interaction turns gravity clockwise; follow the indicator as the explorer, embers, and pursuers drift. Move against the pull to leave a wall safely.</p></div></article>
                 <article class="manual-item"><span class="manual-icon clock-icon" aria-hidden="true">◷</span><div><h3>Charge both pallets</h3><p>Carry heat to either thermopile node and press E to transfer one unit. Fill both energy gauges.</p></div></article>
                 <article class="manual-item"><span class="manual-icon door-icon" aria-hidden="true">⌑</span><div><h3>Open the auxiliary door</h3><p>Once both nodes are full, find the glowing door and press E to complete the expedition.</p></div></article>
               </div>

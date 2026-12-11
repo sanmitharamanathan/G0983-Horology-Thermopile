@@ -17,6 +17,10 @@
   const returnMenuButton = document.querySelector("#returnMenuButton");
   const pauseButton = document.querySelector("#pauseButton");
   const touchInteractButton = document.querySelector("#touchInteractButton");
+  const gravityIndicator = document.querySelector("#gravityIndicator");
+  const gravityArrow = document.querySelector("#gravityArrow");
+  const gravityDirectionLabel = document.querySelector("#gravityDirectionLabel");
+  const gravityActionCountLabel = document.querySelector("#gravityActionCount");
   const statusText = document.querySelector("#statusText");
   const announcements = document.querySelector("#announcements");
   const reducedMotionToggle = document.querySelector("#reducedMotionToggle");
@@ -25,13 +29,23 @@
 
   const PROGRESS_STORAGE_KEY = "g0983-horology-thermopile-progress-v1";
   const LEVELS = [
-    { roman: "I", name: "The First Spark", nodeEnergy: 1, duration: 120, hazardInterval: Infinity, maxHazardSpeed: 0, maxHazards: 0, tutorial: true, fixedEmbers: true, rotateGears: false },
-    { roman: "II", name: "Gravity Shift", nodeEnergy: 2, duration: 105, hazardInterval: 4.2, maxHazardSpeed: 68, maxHazards: 2, tutorial: false, fixedEmbers: false, rotateGears: true },
-    { roman: "III", name: "The Thermal Circuit", nodeEnergy: 2, duration: 95, hazardInterval: 3.2, maxHazardSpeed: 80, maxHazards: 3, tutorial: false, fixedEmbers: false, rotateGears: true },
-    { roman: "IV", name: "The Slipping Mainspring", nodeEnergy: 3, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, tutorial: false, fixedEmbers: false, rotateGears: true },
-    { roman: "V", name: "The Final Escapement", nodeEnergy: 4, duration: 70, hazardInterval: 2.1, maxHazardSpeed: 98, maxHazards: 5, tutorial: false, fixedEmbers: false, rotateGears: true },
+    { roman: "I", name: "The First Spark", nodeEnergy: 1, duration: 120, hazardInterval: Infinity, maxHazardSpeed: 0, maxHazards: 0, tutorial: true, fixedEmbers: true, rotateGears: false, gravityRotation: false },
+    { roman: "II", name: "Gravity Shift", nodeEnergy: 2, duration: 105, hazardInterval: 4.2, maxHazardSpeed: 68, maxHazards: 2, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true },
+    { roman: "III", name: "The Thermal Circuit", nodeEnergy: 2, duration: 95, hazardInterval: 3.2, maxHazardSpeed: 80, maxHazards: 3, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
+    { roman: "IV", name: "The Slipping Mainspring", nodeEnergy: 3, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
+    { roman: "V", name: "The Final Escapement", nodeEnergy: 4, duration: 70, hazardInterval: 2.1, maxHazardSpeed: 98, maxHazards: 5, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
   ];
   const HEAT_CAPACITY = 4;
+  const GRAVITY_ACTIONS_PER_TURN = 5;
+  const GRAVITY_ROTATION_DURATION = 0.45;
+  const GRAVITY_ACCELERATION = 520;
+  const OBJECT_GRAVITY_ACCELERATION = 340;
+  const GRAVITY_DIRECTIONS = [
+    { name: "DOWN", x: 0, y: 1 },
+    { name: "LEFT", x: -1, y: 0 },
+    { name: "UP", x: 0, y: -1 },
+    { name: "RIGHT", x: 1, y: 0 },
+  ];
   const keys = new Set();
   const heldPointers = new Map();
   const gears = Array.from({ length: 7 }, (_, index) => ({
@@ -66,6 +80,12 @@
   let state = "menu";
   let activeLevelIndex = 0;
   let completedLevels = new Set();
+  let gravityDirectionIndex = 0;
+  let gravityActions = 0;
+  let gravityQuarterTurns = 0;
+  let gravityTransitionFrom = 0;
+  let gravityTransitionTo = 0;
+  let gravityTransitionElapsed = GRAVITY_ROTATION_DURATION;
   let player = {
     x: 0,
     y: 0,
@@ -100,6 +120,51 @@
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const rand = (min, max) => min + Math.random() * (max - min);
   const currentLevel = () => LEVELS[activeLevelIndex];
+
+  function currentGravityAngle() {
+    const progress = Math.min(1, gravityTransitionElapsed / GRAVITY_ROTATION_DURATION);
+    const easedProgress = progress * progress * (3 - 2 * progress);
+    return gravityTransitionFrom + (gravityTransitionTo - gravityTransitionFrom) * easedProgress;
+  }
+
+  function currentGravityVector() {
+    if (gravityTransitionElapsed >= GRAVITY_ROTATION_DURATION) {
+      const direction = GRAVITY_DIRECTIONS[gravityDirectionIndex];
+      return { x: direction.x, y: direction.y };
+    }
+    const angle = currentGravityAngle();
+    return { x: -Math.sin(angle), y: Math.cos(angle) };
+  }
+
+  function updateGravityIndicator() {
+    const visible = currentLevel().gravityRotation && state !== "menu" && state !== "won" && state !== "lost";
+    gravityIndicator.hidden = !visible;
+    gravityDirectionLabel.textContent = GRAVITY_DIRECTIONS[gravityDirectionIndex].name;
+    gravityActionCountLabel.textContent = String(gravityActions);
+    gravityArrow.style.setProperty("--gravity-angle", `${gravityQuarterTurns * 90}deg`);
+    gravityIndicator.setAttribute(
+      "aria-label",
+      `Gravity points ${GRAVITY_DIRECTIONS[gravityDirectionIndex].name.toLowerCase()}. ${GRAVITY_ACTIONS_PER_TURN - gravityActions} player actions until the next turn.`,
+    );
+  }
+
+  function advanceGravity() {
+    gravityTransitionFrom = currentGravityAngle();
+    gravityDirectionIndex = (gravityDirectionIndex + 1) % GRAVITY_DIRECTIONS.length;
+    gravityQuarterTurns++;
+    gravityTransitionTo = gravityQuarterTurns * Math.PI / 2;
+    gravityTransitionElapsed = 0;
+    gravityActions = 0;
+    announcements.textContent = `Gravity turned ${GRAVITY_DIRECTIONS[gravityDirectionIndex].name.toLowerCase()}.`;
+    updateGravityIndicator();
+  }
+
+  function registerPlayerAction() {
+    if (state !== "running" || !currentLevel().gravityRotation) return;
+    gravityActions++;
+    if (gravityActions >= GRAVITY_ACTIONS_PER_TURN) advanceGravity();
+    else updateGravityIndicator();
+  }
 
   function highestUnlockedLevel() {
     let index = 0;
@@ -266,6 +331,50 @@
     }
   }
 
+  function moveLooseObject(object, dt, maxSpeed, bounce = 0.62) {
+    const gravity = currentGravityVector();
+    object.vx += gravity.x * OBJECT_GRAVITY_ACCELERATION * dt;
+    object.vy += gravity.y * OBJECT_GRAVITY_ACCELERATION * dt;
+
+    const speed = Math.hypot(object.vx, object.vy);
+    if (speed > maxSpeed) {
+      object.vx *= maxSpeed / speed;
+      object.vy *= maxSpeed / speed;
+    }
+
+    const bounds = arenaBounds();
+    const radius = object.radius;
+    const minX = bounds.left + radius;
+    const maxX = bounds.right - radius;
+    const minY = bounds.top + radius;
+    const maxY = bounds.bottom - radius;
+    const distanceX = object.vx * dt;
+    const distanceY = object.vy * dt;
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(distanceX), Math.abs(distanceY)) / Math.max(3, radius * 0.4)));
+
+    for (let step = 0; step < steps; step++) {
+      const nextX = object.x + object.vx * dt / steps;
+      if (nextX < minX || nextX > maxX) {
+        object.x = clamp(nextX, minX, maxX);
+        object.vx *= -bounce;
+      } else if (overlapsObstacle(nextX, object.y, radius)) {
+        object.vx *= -bounce;
+      } else {
+        object.x = nextX;
+      }
+
+      const nextY = object.y + object.vy * dt / steps;
+      if (nextY < minY || nextY > maxY) {
+        object.y = clamp(nextY, minY, maxY);
+        object.vy *= -bounce;
+      } else if (overlapsObstacle(object.x, nextY, radius)) {
+        object.vy *= -bounce;
+      } else {
+        object.y = nextY;
+      }
+    }
+  }
+
   function findEmberPosition() {
     const margin = 30;
     let x = width / 2;
@@ -295,6 +404,7 @@
     statusText.textContent = "STANDBY";
     announcements.textContent = "Main menu.";
     updateTutorial();
+    updateGravityIndicator();
     draw();
   }
 
@@ -381,6 +491,12 @@
   function beginGame() {
     const level = currentLevel();
     state = "running";
+    gravityDirectionIndex = 0;
+    gravityActions = 0;
+    gravityQuarterTurns = 0;
+    gravityTransitionFrom = 0;
+    gravityTransitionTo = 0;
+    gravityTransitionElapsed = GRAVITY_ROTATION_DURATION;
     player = {
       x: width / 2,
       y: height / 2,
@@ -423,8 +539,11 @@
     statusText.textContent = `LEVEL ${level.roman}`;
     announcements.textContent = level.tutorial
       ? "The First Spark tutorial started. Collect heat, charge both pallets, and open the auxiliary door."
-      : `${level.name} expedition started. Collect heat and charge both thermopile nodes.`;
+      : level.gravityRotation
+        ? `${level.name} expedition started. Gravity turns clockwise every fifth move or E interaction; follow the direction indicator.`
+        : `${level.name} expedition started. Collect heat and charge both thermopile nodes.`;
     updateTutorial();
+    updateGravityIndicator();
     draw();
   }
 
@@ -437,6 +556,7 @@
     heldPointers.clear();
     document.querySelector(".game-panel").className = `game-panel ${nextState === "paused" ? "is-paused" : ""}`;
     updateTutorial();
+    updateGravityIndicator();
     const completion = nextState === "won" ? recordLevelCompletion() : null;
     if (nextState === "paused") {
       overlayEyebrow.textContent = "MECHANISM ON HOLD";
@@ -491,6 +611,7 @@
       statusText.textContent = `LEVEL ${currentLevel().roman}`;
       announcements.textContent = "Game resumed.";
       updateTutorial();
+      updateGravityIndicator();
     }
   }
 
@@ -558,6 +679,7 @@
   }
 
   function interact() {
+    registerPlayerAction();
     const interaction = getInteractionTarget();
     if (!interaction) {
       announcements.textContent = "Move closer to an ember, thermopile pallet, or auxiliary door.";
@@ -571,13 +693,13 @@
 
   function spawnEmber() {
     const { x, y } = findEmberPosition();
-    coolingEmbers.push({ x, y, radius: 7, phase: rand(0, Math.PI * 2), life: 0 });
+    coolingEmbers.push({ x, y, vx: 0, vy: 0, radius: 7, phase: rand(0, Math.PI * 2), life: 0 });
   }
 
   function spawnStarterEmber() {
     let position = { x: width / 2, y: height * 0.72 };
     if (overlapsObstacle(position.x, position.y, player.radius + 12)) position = findEmberPosition();
-    coolingEmbers.push({ ...position, radius: 7, phase: rand(0, Math.PI * 2), life: 0 });
+    coolingEmbers.push({ ...position, vx: 0, vy: 0, radius: 7, phase: rand(0, Math.PI * 2), life: 0 });
   }
 
   function spawnTrainingEmbers() {
@@ -588,6 +710,8 @@
       coolingEmbers.push({
         x: centerX + Math.cos(angle) * radius,
         y: centerY + Math.sin(angle) * radius,
+        vx: 0,
+        vy: 0,
         radius: 7,
         phase: rand(0, Math.PI * 2),
         life: 0,
@@ -628,7 +752,7 @@
     if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
 
     const acceleration = 1500 * dt;
-    const friction = 1700 * dt;
+    const friction = (currentLevel().gravityRotation ? 260 : 1700) * dt;
     if (dx) player.velocityX += dx * acceleration;
     else player.velocityX = player.velocityX > 0
       ? Math.max(0, player.velocityX - friction)
@@ -637,6 +761,11 @@
     else player.velocityY = player.velocityY > 0
       ? Math.max(0, player.velocityY - friction)
       : Math.min(0, player.velocityY + friction);
+    if (currentLevel().gravityRotation) {
+      const gravity = currentGravityVector();
+      player.velocityX += gravity.x * GRAVITY_ACCELERATION * dt;
+      player.velocityY += gravity.y * GRAVITY_ACCELERATION * dt;
+    }
     const speed = Math.hypot(player.velocityX, player.velocityY);
     if (speed > player.speed) {
       player.velocityX *= player.speed / speed;
@@ -674,14 +803,21 @@
       hazardClock = Math.max(1.3, rand(currentLevel().hazardInterval - 0.45, currentLevel().hazardInterval + 0.45) - totalHeatCollected * 0.025);
     }
 
-    coolingEmbers.forEach((ember) => { ember.life += dt; });
+    coolingEmbers.forEach((ember) => {
+      ember.life += dt;
+      if (currentLevel().gravityRotation) moveLooseObject(ember, dt, 80);
+    });
     hazards.forEach((hazard) => {
-      hazard.x += hazard.vx * dt;
-      hazard.y += hazard.vy * dt;
       hazard.phase += dt * 3;
       const angle = Math.atan2(player.y - hazard.y, player.x - hazard.x);
       hazard.vx += Math.cos(angle) * 10 * dt;
       hazard.vy += Math.sin(angle) * 10 * dt;
+      if (currentLevel().gravityRotation) {
+        moveLooseObject(hazard, dt, currentLevel().maxHazardSpeed + 18, 0.72);
+      } else {
+        hazard.x += hazard.vx * dt;
+        hazard.y += hazard.vy * dt;
+      }
       const speed = Math.hypot(hazard.vx, hazard.vy);
       if (speed > currentLevel().maxHazardSpeed + 8) {
         const speedLimit = currentLevel().maxHazardSpeed + 8;
@@ -1264,6 +1400,9 @@
     const dt = lastFrame ? Math.min((timestamp - lastFrame) / 1000, 0.05) : 0;
     lastFrame = timestamp;
     if (!reducedMotion) ambientTime += dt;
+    if (currentLevel().gravityRotation && gravityTransitionElapsed < GRAVITY_ROTATION_DURATION) {
+      gravityTransitionElapsed = Math.min(GRAVITY_ROTATION_DURATION, gravityTransitionElapsed + dt);
+    }
     update(dt);
     draw();
     requestAnimationFrame(frame);
@@ -1278,6 +1417,7 @@
     const direction = keyMap[event.key];
     if (direction) {
       event.preventDefault();
+      if (state === "running" && !event.repeat && !keys.has(direction)) registerPlayerAction();
       keys.add(direction);
     }
     if (event.key.toLowerCase() === "e" && state === "running" && !event.repeat) {
@@ -1354,6 +1494,7 @@
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
       heldPointers.set(event.pointerId, direction);
+      if (state === "running") registerPlayerAction();
       keys.add(direction);
     });
     const release = (event) => {
