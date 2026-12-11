@@ -1,6 +1,6 @@
 # G0983: Horology Thermopile
 
-A self-contained, pocketwatch-inspired arcade game built with vanilla HTML, CSS, and JavaScript. Choose a chamber, gather its required glowing embers, and steer clear of the coldwork gears. Three collisions or an empty timer ends the expedition.
+A self-contained, pocketwatch-inspired arcade game built with vanilla HTML, CSS, and JavaScript. Choose a chamber, collect heat from cooling embers, charge both thermopile pallets, and open the auxiliary door before time runs out. Avoid the blue-steel pursuers; three collisions end the expedition.
 
 ## Run locally
 
@@ -13,10 +13,13 @@ You can also serve the folder with any static HTTP server. The game has no build
 ## Controls
 
 - **Move:** arrow keys or W/A/S/D.
+- **Interact:** E to collect a nearby cooling ember, transfer one stored heat unit to a nearby pallet, or enter through the open auxiliary door.
 - **Navigate the chamber:** avoid the solid brass gearwork and blue-steel pursuers; the inner frame marks the movement boundary.
 - **Pause or resume:** Escape or P, or use the Pause button.
 - **Restart:** R, or use the on-screen button after a round.
-- **Touch:** hold the directional buttons below the game.
+- **Touch:** hold the directional buttons and tap **E · Interact** below the game.
+
+The heat store holds four units. Each pallet requires two, three, or four units depending on the selected chamber.
 
 ## Main menu
 

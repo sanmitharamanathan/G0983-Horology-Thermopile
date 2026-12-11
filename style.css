@@ -300,6 +300,7 @@ canvas { display: block; width: 100%; height: 100%; }
 .manual-icon { display: grid; flex: 0 0 34px; width: 34px; height: 34px; place-items: center; border: 1px solid #73532f; border-radius: 50%; color: #e3a052; font-size: 17px; }
 .gear-icon { color: #91aeb0; border-color: #53686a; }
 .clock-icon { color: #d9bf8d; }
+.door-icon { color: #e4a95c; }
 .manual-item h3, .setting-row h3 { margin: 0 0 4px; color: #dfd1b9; font: 500 13px "Playfair Display", Georgia, serif; }
 .manual-item p, .setting-row p { margin: 0; color: #9e927c; font-size: 10px; line-height: 1.55; }
 .control-strip { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-top: 16px; color: #b8a47f; font: 8px var(--mono); }
@@ -394,7 +395,7 @@ kbd {
 .touch-controls {
   display: none;
   grid-template-columns: repeat(3, 48px);
-  grid-template-rows: repeat(2, 44px);
+  grid-template-rows: repeat(2, 44px) 36px;
   justify-content: center;
   gap: 5px;
   margin: 24px auto 0;
@@ -412,6 +413,16 @@ kbd {
 .touch-controls button:nth-child(2) { grid-column: 1; grid-row: 2; }
 .touch-controls button:nth-child(3) { grid-column: 2; grid-row: 2; }
 .touch-controls button:nth-child(4) { grid-column: 3; grid-row: 2; }
+.touch-controls .touch-interact {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  border-color: #9b7040;
+  background: linear-gradient(90deg, #342518, #211a12);
+  color: #e8bd78;
+  font: 9px var(--mono);
+  letter-spacing: .12em;
+}
+.touch-controls .touch-interact:hover { border-color: #dfa85c; background: #3a2918; }
 
 .page-footer {
   display: flex;

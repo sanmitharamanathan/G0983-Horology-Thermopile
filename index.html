@@ -29,7 +29,7 @@
           <button class="pause-button" id="pauseButton" type="button" aria-label="Pause game" hidden>Pause <span aria-hidden="true">Ⅱ</span></button>
         </div>
         <div class="canvas-wrap">
-          <canvas id="gameCanvas" aria-label="Game field. Steer the brass explorer with the arrow keys or WASD, collect glowing embers, and avoid solid gears and blue-steel pursuers within the chamber walls.">
+          <canvas id="gameCanvas" aria-label="Game field. Steer the brass explorer, use E to collect cooling embers and charge both pallets, and avoid solid gears and blue-steel pursuers within the chamber walls.">
             Your browser does not support HTML Canvas.
           </canvas>
           <div class="game-overlay" id="gameOverlay">
@@ -76,17 +76,17 @@
                 <button class="level-card" type="button" data-level="0">
                   <span class="level-index">I <span>· GENTLE</span></span><strong>The Conservatory</strong>
                   <span class="level-description">A forgiving first encounter. Room to find your footing.</span>
-                  <span class="level-stats"><span>06 EMBERS</span><span>90 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
+                  <span class="level-stats"><span>02 / PALLET</span><span>90 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
                 </button>
                 <button class="level-card level-card-featured" type="button" data-level="1">
                   <span class="level-index">II <span>· BALANCED</span></span><strong>The Brassworks</strong>
                   <span class="level-description">The observatory's standard calibration. A fair test of nerve.</span>
-                  <span class="level-stats"><span>10 EMBERS</span><span>75 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
+                  <span class="level-stats"><span>03 / PALLET</span><span>75 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
                 </button>
                 <button class="level-card" type="button" data-level="2">
                   <span class="level-index">III <span>· SEVERE</span></span><strong>The Deep Freeze</strong>
                   <span class="level-description">A hostile chamber. Quick gears, precious little time.</span>
-                  <span class="level-stats"><span>14 EMBERS</span><span>65 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
+                  <span class="level-stats"><span>04 / PALLET</span><span>65 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
                 </button>
               </div>
             </section>
@@ -95,11 +95,12 @@
               <button class="back-button" type="button" data-action="home"><span aria-hidden="true">←</span> MAIN MENU</button>
               <p class="eyebrow">FIELD MANUAL / 01</p>
               <h2 class="screen-title" id="howtoTitle">Keep the <span>flame alive.</span></h2>
-              <p class="screen-intro">The thermopile is cold. Gather enough living embers before time runs out.</p>
+              <p class="screen-intro">The thermopile is cold. Draw heat from cooling embers, charge both pallets, and open the auxiliary door before time runs out.</p>
               <div class="manual-grid">
-                <article class="manual-item"><span class="manual-icon ember-icon" aria-hidden="true">✦</span><div><h3>Gather the heat</h3><p>Guide the brass spark into glowing orange embers. Each one charges the thermopile.</p></div></article>
+                <article class="manual-item"><span class="manual-icon ember-icon" aria-hidden="true">✦</span><div><h3>Draw heat from cooling embers</h3><p>Stand near a cooling ember and press E to collect one unit. Your heat store holds up to four.</p></div></article>
                 <article class="manual-item"><span class="manual-icon gear-icon" aria-hidden="true">⚙</span><div><h3>Mind the mechanism</h3><p>The brass gears are solid — steer around them. Blue-steel pursuers deal damage; three hits end the expedition.</p></div></article>
-                <article class="manual-item"><span class="manual-icon clock-icon" aria-hidden="true">◷</span><div><h3>Mind the clock</h3><p>Collect the required embers before the countdown reaches zero to restore the flame.</p></div></article>
+                <article class="manual-item"><span class="manual-icon clock-icon" aria-hidden="true">◷</span><div><h3>Charge both pallets</h3><p>Carry heat to either thermopile node and press E to transfer one unit. Fill both energy gauges.</p></div></article>
+                <article class="manual-item"><span class="manual-icon door-icon" aria-hidden="true">⌑</span><div><h3>Open the auxiliary door</h3><p>Once both nodes are full, find the glowing door and press E to complete the expedition.</p></div></article>
               </div>
               <div class="control-strip"><span>MOVE <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span class="muted-word">OR</span> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span><span>PAUSE <kbd>ESC</kbd> <span class="muted-word">·</span> RESTART <kbd>R</kbd></span></div>
               <button class="start-button manual-play" type="button" data-action="play">Understood — play <span aria-hidden="true">↗</span></button>
@@ -119,7 +120,7 @@
             <section class="view-screen overlay-card game-screen" id="gameScreen" aria-labelledby="overlayTitle" hidden>
               <p class="eyebrow" id="overlayEyebrow">A THERMAL EXPEDITION</p>
               <h2 id="overlayTitle">Wind the<br><span>thermopile.</span></h2>
-              <p class="overlay-copy" id="overlayCopy">Collect living embers before the chamber freezes. Keep clear of the coldwork gears — three strikes and the mechanism stops.</p>
+              <p class="overlay-copy" id="overlayCopy">Collect heat from cooling embers and feed both pallets. Find the auxiliary door before the chamber freezes.</p>
               <button class="start-button" id="primaryAction" type="button">Start expedition <span aria-hidden="true">↗</span></button>
               <p class="key-hint" id="keyHint">MOVE <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>or</span> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><br>PAUSE <kbd>ESC</kbd> <span>·</span> RESTART <kbd>R</kbd></p>
               <button class="return-menu-button" id="returnMenuButton" type="button">Return to main menu</button>
@@ -137,11 +138,12 @@
         <button type="button" data-direction="left" aria-label="Move left">←</button>
         <button type="button" data-direction="down" aria-label="Move down">↓</button>
         <button type="button" data-direction="right" aria-label="Move right">→</button>
+        <button class="touch-interact" id="touchInteractButton" type="button">E <span aria-hidden="true">·</span> INTERACT</button>
       </div>
 
       <footer class="page-footer">
         <span>KEEP THE FLAME ALIVE.</span>
-        <span>COLLECT <span class="accent-text">THE EMBERS</span> <span class="bar-divider">·</span> AVOID THE COLD</span>
+        <span>CHARGE <span class="accent-text">BOTH PALLETS</span> <span class="bar-divider">·</span> OPEN THE DOOR</span>
       </footer>
       <p class="sr-only" id="announcements" aria-live="polite"></p>
     </main>

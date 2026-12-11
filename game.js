@@ -13,16 +13,18 @@
   const primaryAction = document.querySelector("#primaryAction");
   const returnMenuButton = document.querySelector("#returnMenuButton");
   const pauseButton = document.querySelector("#pauseButton");
+  const touchInteractButton = document.querySelector("#touchInteractButton");
   const statusText = document.querySelector("#statusText");
   const announcements = document.querySelector("#announcements");
   const reducedMotionToggle = document.querySelector("#reducedMotionToggle");
   const highContrastToggle = document.querySelector("#highContrastToggle");
 
   const LEVELS = [
-    { roman: "I", name: "The Conservatory", target: 6, duration: 90, hazardInterval: 3.7, maxHazardSpeed: 68, maxHazards: 2 },
-    { roman: "II", name: "The Brassworks", target: 10, duration: 75, hazardInterval: 2.9, maxHazardSpeed: 82, maxHazards: 4 },
-    { roman: "III", name: "The Deep Freeze", target: 14, duration: 65, hazardInterval: 2.15, maxHazardSpeed: 98, maxHazards: 5 },
+    { roman: "I", name: "The Conservatory", nodeEnergy: 2, duration: 90, hazardInterval: 3.7, maxHazardSpeed: 68, maxHazards: 2 },
+    { roman: "II", name: "The Brassworks", nodeEnergy: 3, duration: 75, hazardInterval: 2.9, maxHazardSpeed: 82, maxHazards: 4 },
+    { roman: "III", name: "The Deep Freeze", nodeEnergy: 4, duration: 65, hazardInterval: 2.15, maxHazardSpeed: 98, maxHazards: 5 },
   ];
+  const HEAT_CAPACITY = 4;
   const keys = new Set();
   const heldPointers = new Map();
   const gears = Array.from({ length: 7 }, (_, index) => ({
@@ -70,9 +72,12 @@
     invulnerable: 0,
   };
   let obstacles = [];
-  let embers = [];
+  let coolingEmbers = [];
+  let nodes = [];
+  let storedHeat = 0;
+  let totalHeatCollected = 0;
+  let auxiliaryDoorOpen = false;
   let hazards = [];
-  let collected = 0;
   let health = 3;
   let elapsed = 0;
   let emberClock = 0;
@@ -80,7 +85,6 @@
   let lastFrame = 0;
   let gameTime = 0;
   let ambientTime = 0;
-  let lastAnnouncedCount = 0;
   let overlayAction = "resume";
   let reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   let highContrast = false;
@@ -91,6 +95,14 @@
 
   function arenaBounds() {
     return { left: 12, right: width - 12, top: 60, bottom: height - 10 };
+  }
+
+  function layoutNodes() {
+    if (nodes.length !== 2) return;
+    nodes[0].x = width * 0.16;
+    nodes[0].y = height * 0.52;
+    nodes[1].x = width * 0.84;
+    nodes[1].y = height * 0.52;
   }
 
   function layoutObstacles() {
@@ -107,13 +119,16 @@
   function overlapsObstacle(x, y, clearance = 0) {
     return obstacles.some((obstacle) =>
       Math.hypot(x - obstacle.x, y - obstacle.y) < obstacle.radius + clearance,
+    ) || nodes.some((node) =>
+      Math.hypot(x - node.x, y - node.y) < node.radius + clearance,
     );
   }
 
   function separatePlayerFromObstacles() {
     const bounds = arenaBounds();
+    const solidObjects = obstacles.concat(nodes);
     for (let pass = 0; pass < 3; pass++) {
-      obstacles.forEach((obstacle) => {
+      solidObjects.forEach((obstacle) => {
         let dx = player.x - obstacle.x;
         let dy = player.y - obstacle.y;
         let distance = Math.hypot(dx, dy);
@@ -199,11 +214,12 @@
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     layoutObstacles();
+    layoutNodes();
     const bounds = arenaBounds();
     if (oldWidth && oldHeight) {
       player.x = clamp(player.x / oldWidth * width, bounds.left + player.radius, bounds.right - player.radius);
       player.y = clamp(player.y / oldHeight * height, bounds.top + player.radius, bounds.bottom - player.radius);
-      embers.forEach((ember) => {
+      coolingEmbers.forEach((ember) => {
         ember.x = clamp(ember.x / oldWidth * width, 30, width - 30);
         ember.y = clamp(ember.y / oldHeight * height, 74, height - 30);
         if (overlapsObstacle(ember.x, ember.y, player.radius + 12)) {
@@ -244,14 +260,21 @@
       moving: false,
       invulnerable: 0,
     };
-    embers = [];
+    coolingEmbers = [];
+    storedHeat = 0;
+    totalHeatCollected = 0;
+    auxiliaryDoorOpen = false;
+    nodes = [
+      { id: "A", x: 0, y: 0, radius: 19, energy: 0, flash: 0, pulse: 0 },
+      { id: "B", x: 0, y: 0, radius: 19, energy: 0, flash: 0, pulse: 0 },
+    ];
+    layoutNodes();
     hazards = [];
-    collected = 0;
     health = 3;
     elapsed = 0;
-    emberClock = 0.4;
+    spawnStarterEmber();
+    emberClock = 2.2;
     hazardClock = Math.max(1.5, level.hazardInterval - 0.5);
-    lastAnnouncedCount = 0;
     gameTime = 0;
     keys.clear();
     heldPointers.clear();
@@ -259,7 +282,7 @@
     pauseButton.hidden = false;
     document.querySelector(".game-panel").className = "game-panel is-running";
     statusText.textContent = `LEVEL ${level.roman}`;
-    announcements.textContent = `${level.name} expedition started. Collect ${level.target} embers before time runs out.`;
+    announcements.textContent = `${level.name} expedition started. Collect heat and charge both thermopile nodes.`;
     draw();
   }
 
@@ -282,7 +305,7 @@
     } else if (nextState === "won") {
       overlayEyebrow.textContent = "THERMAL BALANCE RESTORED";
       overlayTitle.innerHTML = "Flame<br><span>secured.</span>";
-      overlayCopy.textContent = `All ${currentLevel().target} embers gathered with ${health} ${health === 1 ? "heart" : "hearts"} remaining. The Horology Thermopile is running again.`;
+      overlayCopy.textContent = `Both thermopile nodes are charged and the auxiliary door is open. You escaped with ${health} ${health === 1 ? "heart" : "hearts"} remaining.`;
       primaryAction.innerHTML = 'Play again <span aria-hidden="true">↻</span>';
       overlayAction = "restart";
       statusText.textContent = "CYCLE COMPLETE";
@@ -290,9 +313,8 @@
     } else {
       overlayEyebrow.textContent = "THE CHAMBER HAS FROZEN";
       overlayTitle.innerHTML = "Flame<br><span>extinguished.</span>";
-      overlayCopy.textContent = collected === currentLevel().target
-        ? "The clock ran out before the chamber could be stabilized. Wind the mechanism and try again."
-        : `You gathered ${collected} of ${currentLevel().target} embers. Wind the mechanism and give it another go.`;
+      const charged = nodes.reduce((sum, node) => sum + node.energy, 0);
+      overlayCopy.textContent = `You restored ${charged} of ${currentLevel().nodeEnergy * nodes.length} node units. Wind the mechanism and try again.`;
       primaryAction.innerHTML = 'Try again <span aria-hidden="true">↻</span>';
       overlayAction = "restart";
       statusText.textContent = "CYCLE ENDED";
@@ -313,9 +335,87 @@
     }
   }
 
+  function collectHeat(ember) {
+    if (!coolingEmbers.includes(ember)) return false;
+    if (storedHeat >= HEAT_CAPACITY) {
+      announcements.textContent = "Heat store full. Transfer energy to a pallet first.";
+      return false;
+    }
+    coolingEmbers.splice(coolingEmbers.indexOf(ember), 1);
+    storedHeat++;
+    totalHeatCollected++;
+    announcements.textContent = `Cooling ember collected. Heat stored: ${storedHeat} of ${HEAT_CAPACITY}.`;
+    return true;
+  }
+
+  function consumeHeat(amount = 1) {
+    if (!Number.isInteger(amount) || amount < 1 || storedHeat < amount) return false;
+    storedHeat -= amount;
+    return true;
+  }
+
+  function transferHeatToNode(node) {
+    if (!nodes.includes(node) || node.energy >= currentLevel().nodeEnergy) return false;
+    if (!consumeHeat()) {
+      announcements.textContent = "No stored heat. Collect a cooling ember first.";
+      return false;
+    }
+    node.energy++;
+    node.flash = 0.9;
+    node.pulse = 1;
+    announcements.textContent = `Pallet ${node.id} received heat: ${node.energy} of ${currentLevel().nodeEnergy}.`;
+    updateAuxiliaryDoor();
+    return true;
+  }
+
+  function updateAuxiliaryDoor() {
+    const nowOpen = nodes.length === 2 && nodes.every((node) => node.energy >= currentLevel().nodeEnergy);
+    if (nowOpen && !auxiliaryDoorOpen) {
+      auxiliaryDoorOpen = true;
+      announcements.textContent = "Both pallets are charged. The auxiliary door is open; reach it and press E.";
+    }
+  }
+
+  function getInteractionTarget() {
+    if (state !== "running") return null;
+    const targets = [];
+    coolingEmbers.forEach((ember) => {
+      const distance = Math.hypot(player.x - ember.x, player.y - ember.y);
+      if (distance <= player.radius + ember.radius + 16) targets.push({ type: "ember", target: ember, distance });
+    });
+    nodes.forEach((node) => {
+      if (node.energy >= currentLevel().nodeEnergy) return;
+      const distance = Math.hypot(player.x - node.x, player.y - node.y);
+      if (distance <= player.radius + node.radius + 30) targets.push({ type: "node", target: node, distance });
+    });
+    const door = auxiliaryDoorPosition();
+    const doorDistance = Math.hypot(player.x - door.x, player.y - door.y);
+    if (doorDistance <= player.radius + door.radius + 18) targets.push({ type: "door", target: door, distance: doorDistance });
+    targets.sort((a, b) => a.distance - b.distance);
+    return targets[0] || null;
+  }
+
+  function interact() {
+    const interaction = getInteractionTarget();
+    if (!interaction) {
+      announcements.textContent = "Move closer to an ember, thermopile pallet, or auxiliary door.";
+      return;
+    }
+    if (interaction.type === "ember") collectHeat(interaction.target);
+    else if (interaction.type === "node") transferHeatToNode(interaction.target);
+    else if (!auxiliaryDoorOpen) announcements.textContent = "The auxiliary door is sealed. Charge both pallets first.";
+    else showOverlay("won");
+  }
+
   function spawnEmber() {
     const { x, y } = findEmberPosition();
-    embers.push({ x, y, phase: rand(0, Math.PI * 2), life: 0 });
+    coolingEmbers.push({ x, y, radius: 7, phase: rand(0, Math.PI * 2), life: 0 });
+  }
+
+  function spawnStarterEmber() {
+    let position = { x: width / 2, y: height * 0.72 };
+    if (overlapsObstacle(position.x, position.y, player.radius + 12)) position = findEmberPosition();
+    coolingEmbers.push({ ...position, radius: 7, phase: rand(0, Math.PI * 2), life: 0 });
   }
 
   function spawnHazard() {
@@ -382,18 +482,22 @@
     }
     player.invulnerable = Math.max(0, player.invulnerable - dt);
 
+    nodes.forEach((node) => {
+      node.flash = Math.max(0, node.flash - dt);
+      node.pulse = Math.max(0, node.pulse - dt * 1.8);
+    });
     emberClock -= dt;
     hazardClock -= dt;
-    if (emberClock <= 0 && embers.length < 5) {
+    if (emberClock <= 0 && coolingEmbers.length < 6) {
       spawnEmber();
       emberClock = rand(1.05, 1.55);
     }
     if (hazardClock <= 0 && hazards.length < currentLevel().maxHazards) {
       spawnHazard();
-      hazardClock = Math.max(1.3, rand(currentLevel().hazardInterval - 0.45, currentLevel().hazardInterval + 0.45) - collected * 0.05);
+      hazardClock = Math.max(1.3, rand(currentLevel().hazardInterval - 0.45, currentLevel().hazardInterval + 0.45) - totalHeatCollected * 0.025);
     }
 
-    embers.forEach((ember) => { ember.life += dt; });
+    coolingEmbers.forEach((ember) => { ember.life += dt; });
     hazards.forEach((hazard) => {
       hazard.x += hazard.vx * dt;
       hazard.y += hazard.vy * dt;
@@ -408,19 +512,6 @@
         hazard.vy *= speedLimit / speed;
       }
     });
-
-    for (let index = embers.length - 1; index >= 0; index--) {
-      const ember = embers[index];
-      if (Math.hypot(player.x - ember.x, player.y - ember.y) < player.radius + 12) {
-        embers.splice(index, 1);
-        collected++;
-        if (collected !== lastAnnouncedCount) {
-          lastAnnouncedCount = collected;
-          announcements.textContent = `${collected} of ${currentLevel().target} embers collected. ${health} lives remaining.`;
-        }
-        if (collected >= currentLevel().target) { showOverlay("won"); return; }
-      }
-    }
 
     if (player.invulnerable <= 0) {
       for (let index = hazards.length - 1; index >= 0; index--) {
@@ -615,23 +706,23 @@
     ctx.restore();
   }
 
-  function drawEmber(ember) {
+  function drawCoolingEmber(ember) {
     const motionTime = reducedMotion ? 0 : gameTime;
-    const pulse = 1 + Math.sin(motionTime * 5 + ember.phase) * 0.16;
+    const pulse = 1 + Math.sin(motionTime * 4 + ember.phase) * 0.14;
     const radius = 7 * pulse;
-    const glow = ctx.createRadialGradient(ember.x, ember.y, 1, ember.x, ember.y, 23 * pulse);
-    glow.addColorStop(0, "rgba(255, 186, 83, .95)");
-    glow.addColorStop(0.24, "rgba(239, 125, 43, .48)");
-    glow.addColorStop(1, "rgba(231, 100, 26, 0)");
+    const glow = ctx.createRadialGradient(ember.x, ember.y, 1, ember.x, ember.y, 25 * pulse);
+    glow.addColorStop(0, "rgba(255, 214, 143, .95)");
+    glow.addColorStop(0.2, "rgba(122, 224, 217, .58)");
+    glow.addColorStop(1, "rgba(65, 156, 162, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(ember.x, ember.y, 23 * pulse, 0, Math.PI * 2);
+    ctx.arc(ember.x, ember.y, 25 * pulse, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.translate(ember.x, ember.y);
     ctx.rotate(motionTime * 1.4 + ember.phase);
-    ctx.fillStyle = "#ffc16b";
-    ctx.strokeStyle = "#ffe1a0";
+    ctx.fillStyle = "#a9f0e2";
+    ctx.strokeStyle = "#f4d293";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, -radius);
@@ -641,6 +732,180 @@
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.4, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffb15e";
+    ctx.shadowColor = "#ff9d45";
+    ctx.shadowBlur = 7;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawThermopileNode(node) {
+    const progress = node.energy / currentLevel().nodeEnergy;
+    const glowRadius = node.radius + 22 + node.flash * 20;
+    const glow = ctx.createRadialGradient(node.x, node.y, 2, node.x, node.y, glowRadius);
+    glow.addColorStop(0, `rgba(255, 159, 65, ${0.12 + node.flash * 0.32 + progress * 0.12})`);
+    glow.addColorStop(1, "rgba(226, 117, 48, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, glowRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    if (node.pulse > 0) {
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.radius + 5 + (1 - node.pulse) * 14, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 188, 98, ${node.pulse * 0.75})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, node.radius + 4, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(196, 151, 83, .5)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    drawGear(node.x, node.y, node.radius, reducedMotion ? 0 : gameTime * (node.id === "A" ? 0.32 : -0.32), 12);
+
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, node.radius + 8, -Math.PI / 2, Math.PI * 1.5);
+    ctx.strokeStyle = "rgba(94, 76, 49, .85)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    if (progress > 0) {
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.radius + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+      ctx.strokeStyle = node.flash > 0 ? "#ffe0a2" : "#f2a34f";
+      ctx.lineWidth = 3;
+      ctx.shadowColor = "#f58d3a";
+      ctx.shadowBlur = 8;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = progress > 0 ? "#f8b45d" : "#51412a";
+    ctx.fill();
+    if (node.flash > 0) {
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff0c2";
+      ctx.fill();
+    }
+
+    ctx.font = "8px 'DM Mono', Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = highContrast ? "#f6d79a" : "#c2a16b";
+    ctx.fillText(`PALLET ${node.id}`, node.x, node.y - node.radius - 16);
+    const pipSpacing = 8;
+    const pipStart = node.x - ((currentLevel().nodeEnergy - 1) * pipSpacing) / 2;
+    for (let index = 0; index < currentLevel().nodeEnergy; index++) {
+      ctx.beginPath();
+      ctx.arc(pipStart + index * pipSpacing, node.y + node.radius + 11, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = index < node.energy ? "#ffb259" : "#554831";
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function auxiliaryDoorPosition() {
+    const bounds = arenaBounds();
+    return { x: width / 2, y: bounds.bottom - 18, radius: 32 };
+  }
+
+  function drawAuxiliaryDoor() {
+    const door = auxiliaryDoorPosition();
+    const x = door.x;
+    const y = door.y;
+    const doorWidth = 58;
+    const doorHeight = 38;
+    ctx.save();
+    if (auxiliaryDoorOpen) {
+      const glow = ctx.createRadialGradient(x, y, 2, x, y, 52);
+      glow.addColorStop(0, "rgba(255, 151, 57, .48)");
+      glow.addColorStop(1, "rgba(255, 117, 39, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y, 52, 0, Math.PI * 2);
+      ctx.fill();
+      roundedRect(x - doorWidth / 2, y - doorHeight / 2, doorWidth, doorHeight, 5);
+      ctx.fillStyle = "#9c6d39";
+      ctx.fill();
+      roundedRect(x - 21, y - 15, 42, 30, 3);
+      const portal = ctx.createLinearGradient(x, y - 15, x, y + 15);
+      portal.addColorStop(0, "#ffcd76");
+      portal.addColorStop(0.4, "#d96631");
+      portal.addColorStop(1, "#34251a");
+      ctx.fillStyle = portal;
+      ctx.fill();
+      ctx.strokeStyle = "#f4c27a";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.font = "7px 'DM Mono', Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#fff0c9";
+      ctx.fillText("OPEN", x, y + 22);
+    } else {
+      roundedRect(x - doorWidth / 2, y - doorHeight / 2, doorWidth, doorHeight, 4);
+      ctx.fillStyle = "#221b12";
+      ctx.fill();
+      ctx.strokeStyle = "#80613a";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.strokeStyle = "#59442a";
+      ctx.lineWidth = 1;
+      for (let offset = -17; offset <= 17; offset += 11) {
+        ctx.beginPath();
+        ctx.moveTo(x + offset, y - 13);
+        ctx.lineTo(x + offset, y + 13);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = "#b58b50";
+      ctx.fill();
+      ctx.strokeStyle = "#f0ca82";
+      ctx.stroke();
+      ctx.font = "7px 'DM Mono', Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#9d8660";
+      ctx.fillText("SEALED", x, y + 22);
+    }
+    ctx.restore();
+  }
+
+  function drawInteractionPrompt() {
+    const interaction = getInteractionTarget();
+    if (!interaction) return;
+    let label;
+    if (interaction.type === "ember") {
+      label = storedHeat >= HEAT_CAPACITY ? "HEAT STORE FULL" : "E  DRAW HEAT";
+    } else if (interaction.type === "node") {
+      label = storedHeat > 0 ? `E  FEED PALLET ${interaction.target.id}` : "COLLECT HEAT FIRST";
+    } else {
+      label = auxiliaryDoorOpen ? "E  ENTER AUXILIARY DOOR" : "CHARGE BOTH PALLETS";
+    }
+    ctx.save();
+    ctx.font = "8px 'DM Mono', Consolas, monospace";
+    const textWidth = ctx.measureText(label).width;
+    const boxWidth = textWidth + 18;
+    const x = clamp(player.x - boxWidth / 2, 8, width - boxWidth - 8);
+    const y = clamp(player.y - player.radius - 26, 68, height - 34);
+    roundedRect(x, y, boxWidth, 18, 3);
+    ctx.fillStyle = "rgba(19, 16, 12, .94)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(211, 157, 83, .72)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = auxiliaryDoorOpen && interaction.type === "door" ? "#ffd28c" : "#ddc59b";
+    ctx.fillText(label, x + boxWidth / 2, y + 9);
     ctx.restore();
   }
 
@@ -764,30 +1029,17 @@
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    ctx.fillStyle = "#a7926f";
+    ctx.fillStyle = highContrast ? "#ded0b3" : "#a7926f";
     ctx.font = "9px 'DM Mono', Consolas, monospace";
     ctx.textBaseline = "middle";
-    const compactHud = width < 460;
-    ctx.fillText(compactHud ? "CHARGE" : "THERMAL CHARGE", padding + 2, 30);
-    const barX = compactHud ? 77 : 129;
-    const barWidth = compactHud
-      ? Math.max(42, Math.min(width * 0.3, 100))
-      : Math.max(50, Math.min(width * 0.34, 190));
-    ctx.fillStyle = "#382e20";
-    roundedRect(barX, 23, barWidth, 11, 3);
-    ctx.fill();
-    if (collected > 0) {
-      const fillWidth = barWidth * collected / currentLevel().target;
-      const barGradient = ctx.createLinearGradient(barX, 0, barX + barWidth, 0);
-      barGradient.addColorStop(0, "#c36d2e");
-      barGradient.addColorStop(1, "#f5b755");
-      ctx.fillStyle = barGradient;
-      roundedRect(barX, 23, Math.max(5, fillWidth), 11, 3);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-    }
-    ctx.fillStyle = "#efc17d";
-    ctx.fillText(`${String(collected).padStart(2, "0")} / ${currentLevel().target}`, barX + barWidth + (compactHud ? 6 : 9), 30);
+    ctx.textAlign = "left";
+    const nodeA = nodes[0]?.energy || 0;
+    const nodeB = nodes[1]?.energy || 0;
+    ctx.fillStyle = "#e7bb78";
+    ctx.fillText(`A ${nodeA}/${currentLevel().nodeEnergy}`, padding + 1, 30);
+    ctx.fillText(`B ${nodeB}/${currentLevel().nodeEnergy}`, 70, 30);
+    ctx.fillStyle = highContrast ? "#ded0b3" : "#a7926f";
+    ctx.fillText(`HEAT ${storedHeat}/${HEAT_CAPACITY}`, 124, 30);
 
     const timeLabel = `${String(Math.ceil(currentLevel().duration - elapsed)).padStart(2, "0")}s`;
     ctx.textAlign = "right";
@@ -816,9 +1068,12 @@
     drawBackground();
     drawArenaBoundary();
     if (state !== "menu") {
-      embers.forEach(drawEmber);
+      drawAuxiliaryDoor();
+      nodes.forEach(drawThermopileNode);
+      coolingEmbers.forEach(drawCoolingEmber);
       hazards.forEach(drawHazard);
       drawPlayer();
+      drawInteractionPrompt();
       drawHud();
     }
   }
@@ -843,6 +1098,10 @@
       event.preventDefault();
       keys.add(direction);
     }
+    if (event.key.toLowerCase() === "e" && state === "running" && !event.repeat) {
+      event.preventDefault();
+      interact();
+    }
     if (event.key === "Escape" && state === "menu" && homeScreen.hidden) returnToMenu();
     if (event.key === "Escape" || event.key.toLowerCase() === "p") {
       if (state === "running" || state === "paused") togglePause();
@@ -865,6 +1124,7 @@
   });
   returnMenuButton.addEventListener("click", returnToMenu);
   pauseButton.addEventListener("click", togglePause);
+  touchInteractButton.addEventListener("click", interact);
 
   document.querySelectorAll("[data-action]").forEach((button) => {
     button.addEventListener("click", () => {
