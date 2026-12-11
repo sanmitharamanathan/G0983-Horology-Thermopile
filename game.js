@@ -21,11 +21,15 @@
   const announcements = document.querySelector("#announcements");
   const reducedMotionToggle = document.querySelector("#reducedMotionToggle");
   const highContrastToggle = document.querySelector("#highContrastToggle");
+  const progressStatus = document.querySelector("#progressStatus");
 
+  const PROGRESS_STORAGE_KEY = "g0983-horology-thermopile-progress-v1";
   const LEVELS = [
     { roman: "I", name: "The First Spark", nodeEnergy: 1, duration: 120, hazardInterval: Infinity, maxHazardSpeed: 0, maxHazards: 0, tutorial: true, fixedEmbers: true, rotateGears: false },
-    { roman: "II", name: "The Brassworks", nodeEnergy: 3, duration: 75, hazardInterval: 2.9, maxHazardSpeed: 82, maxHazards: 4, tutorial: false, fixedEmbers: false, rotateGears: true },
-    { roman: "III", name: "The Deep Freeze", nodeEnergy: 4, duration: 65, hazardInterval: 2.15, maxHazardSpeed: 98, maxHazards: 5, tutorial: false, fixedEmbers: false, rotateGears: true },
+    { roman: "II", name: "Gravity Shift", nodeEnergy: 2, duration: 105, hazardInterval: 4.2, maxHazardSpeed: 68, maxHazards: 2, tutorial: false, fixedEmbers: false, rotateGears: true },
+    { roman: "III", name: "The Thermal Circuit", nodeEnergy: 2, duration: 95, hazardInterval: 3.2, maxHazardSpeed: 80, maxHazards: 3, tutorial: false, fixedEmbers: false, rotateGears: true },
+    { roman: "IV", name: "The Slipping Mainspring", nodeEnergy: 3, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, tutorial: false, fixedEmbers: false, rotateGears: true },
+    { roman: "V", name: "The Final Escapement", nodeEnergy: 4, duration: 70, hazardInterval: 2.1, maxHazardSpeed: 98, maxHazards: 5, tutorial: false, fixedEmbers: false, rotateGears: true },
   ];
   const HEAT_CAPACITY = 4;
   const keys = new Set();
@@ -61,6 +65,7 @@
   let dpr = 1;
   let state = "menu";
   let activeLevelIndex = 0;
+  let completedLevels = new Set();
   let player = {
     x: 0,
     y: 0,
@@ -95,6 +100,92 @@
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const rand = (min, max) => min + Math.random() * (max - min);
   const currentLevel = () => LEVELS[activeLevelIndex];
+
+  function highestUnlockedLevel() {
+    let index = 0;
+    while (index < LEVELS.length - 1 && completedLevels.has(index)) index++;
+    return index;
+  }
+
+  function loadProgress() {
+    try {
+      const saved = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+      if (!saved) return new Set();
+
+      const parsed = JSON.parse(saved);
+      if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.completedLevels)) {
+        progressStatus.textContent = "Saved progress was unreadable; Level I is unlocked.";
+        return new Set();
+      }
+
+      const storedLevels = new Set(parsed.completedLevels.filter((index) =>
+        Number.isInteger(index) && index >= 0 && index < LEVELS.length,
+      ));
+      let highestValidLevel = 0;
+      while (highestValidLevel < LEVELS.length - 1 && storedLevels.has(highestValidLevel)) {
+        highestValidLevel++;
+      }
+      const validLevels = new Set([...storedLevels].filter((index) => index <= highestValidLevel));
+      if (validLevels.size !== storedLevels.size) {
+        progressStatus.textContent = "Saved progress had an incomplete level sequence; later levels remain locked.";
+      }
+      return validLevels;
+    } catch (error) {
+      console.error("Unable to load saved level progress.", error);
+      progressStatus.textContent = "Saved progress is unavailable; Level I is unlocked.";
+      return new Set();
+    }
+  }
+
+  function saveProgress() {
+    try {
+      const saved = {
+        version: 1,
+        completedLevels: [...completedLevels].sort((a, b) => a - b),
+      };
+      window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(saved));
+      progressStatus.textContent = `${currentLevel().name} complete. Progress saved in this browser.`;
+      return true;
+    } catch (error) {
+      console.error("Unable to save level progress.", error);
+      progressStatus.textContent = "Progress could not be saved in this browser.";
+      return false;
+    }
+  }
+
+  function renderLevelCards() {
+    const unlockedThrough = highestUnlockedLevel();
+    document.querySelectorAll("[data-level]").forEach((card) => {
+      const index = Number(card.dataset.level);
+      const unlocked = index <= unlockedThrough;
+      const completed = completedLevels.has(index);
+      const status = card.querySelector("[data-level-status]");
+      const actionLabel = card.querySelector(".level-enter-label");
+      const actionIcon = card.querySelector(".level-enter [aria-hidden='true']");
+      const statusText = completed ? "COMPLETED" : unlocked ? "UNLOCKED" : "LOCKED";
+
+      card.classList.toggle("is-locked", !unlocked);
+      card.classList.toggle("is-completed", completed);
+      card.setAttribute("aria-disabled", String(!unlocked));
+      card.setAttribute("aria-label", `Level ${LEVELS[index].roman}: ${LEVELS[index].name}, ${statusText.toLowerCase()}.`);
+      status.textContent = statusText;
+      actionLabel.textContent = !unlocked ? "LOCKED" : completed ? "REPLAY LEVEL" : "BEGIN EXPEDITION";
+      actionIcon.textContent = !unlocked ? "⌑" : completed ? "↻" : "↗";
+    });
+  }
+
+  function recordLevelCompletion() {
+    const previousUnlockedLevel = highestUnlockedLevel();
+    completedLevels.add(activeLevelIndex);
+    const unlockedThrough = highestUnlockedLevel();
+    const nextLevel = unlockedThrough > previousUnlockedLevel ? LEVELS[unlockedThrough] : null;
+    const saved = saveProgress();
+    renderLevelCards();
+    return { nextLevel, saved };
+  }
+
+  completedLevels = loadProgress();
+  renderLevelCards();
 
   function arenaBounds() {
     return { left: 12, right: width - 12, top: 60, bottom: height - 10 };
@@ -346,6 +437,7 @@
     heldPointers.clear();
     document.querySelector(".game-panel").className = `game-panel ${nextState === "paused" ? "is-paused" : ""}`;
     updateTutorial();
+    const completion = nextState === "won" ? recordLevelCompletion() : null;
     if (nextState === "paused") {
       overlayEyebrow.textContent = "MECHANISM ON HOLD";
       overlayTitle.innerHTML = "Time stands<br><span>still.</span>";
@@ -358,17 +450,24 @@
       if (currentLevel().tutorial) {
         overlayEyebrow.textContent = "LEVEL I COMPLETE";
         overlayTitle.innerHTML = "First Spark<br><span>rekindled.</span>";
-        overlayCopy.textContent = "Both thermal pallets are charged and the auxiliary door is open. The Horology Thermopile is alive.";
+        overlayCopy.textContent = `Both thermal pallets are charged and the auxiliary door is open. ${completion.nextLevel ? `${completion.nextLevel.name} is now unlocked.` : "Your expedition progress is preserved."}${completion.saved ? "" : " Progress could not be saved in this browser."}`;
         primaryAction.innerHTML = 'Replay The First Spark <span aria-hidden="true">↻</span>';
       } else {
         overlayEyebrow.textContent = "THERMAL BALANCE RESTORED";
         overlayTitle.innerHTML = "Flame<br><span>secured.</span>";
-        overlayCopy.textContent = `Both thermopile nodes are charged and the auxiliary door is open. You escaped with ${health} ${health === 1 ? "heart" : "hearts"} remaining.`;
+        const progressMessage = completion.nextLevel
+          ? `${completion.nextLevel.name} is now unlocked.`
+          : activeLevelIndex === LEVELS.length - 1
+            ? "All five levels are complete."
+            : "Your expedition progress is preserved.";
+        overlayCopy.textContent = `Both thermopile nodes are charged and the auxiliary door is open. You escaped with ${health} ${health === 1 ? "heart" : "hearts"} remaining. ${progressMessage}${completion.saved ? "" : " Progress could not be saved in this browser."}`;
         primaryAction.innerHTML = 'Play again <span aria-hidden="true">↻</span>';
       }
       overlayAction = "restart";
       statusText.textContent = "CYCLE COMPLETE";
-      announcements.textContent = "You win. The thermopile is restored.";
+      announcements.textContent = completion.nextLevel
+        ? `${currentLevel().name} complete. ${completion.nextLevel.name} unlocked.`
+        : "You win. The thermopile is restored.";
     } else {
       overlayEyebrow.textContent = "THE CHAMBER HAS FROZEN";
       overlayTitle.innerHTML = "Flame<br><span>extinguished.</span>";
@@ -1212,16 +1311,29 @@
   document.querySelectorAll("[data-action]").forEach((button) => {
     button.addEventListener("click", () => {
       const action = button.dataset.action;
-      if (action === "play") beginGame();
-      else if (action === "levels") showScreen("levelsScreen");
-      else if (action === "howto") showScreen("howtoScreen");
+      if (action === "play") {
+        activeLevelIndex = highestUnlockedLevel();
+        beginGame();
+      } else if (action === "levels") {
+        renderLevelCards();
+        showScreen("levelsScreen");
+      } else if (action === "howto") showScreen("howtoScreen");
       else if (action === "settings") showScreen("settingsScreen");
       else if (action === "home") returnToMenu();
     });
   });
   document.querySelectorAll("[data-level]").forEach((button) => {
     button.addEventListener("click", () => {
-      activeLevelIndex = Number(button.dataset.level);
+      const selectedLevel = Number(button.dataset.level);
+      if (!Number.isInteger(selectedLevel) || selectedLevel < 0 || selectedLevel >= LEVELS.length) {
+        console.error("Ignoring an invalid level selection.", button.dataset.level);
+        return;
+      }
+      if (selectedLevel > highestUnlockedLevel()) {
+        announcements.textContent = `${LEVELS[selectedLevel].name} is locked. Complete the previous level to unlock it.`;
+        return;
+      }
+      activeLevelIndex = selectedLevel;
       beginGame();
     });
   });

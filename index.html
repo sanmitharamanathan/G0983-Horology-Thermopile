@@ -44,7 +44,7 @@
                 <p class="menu-intro">A little warmth against the long, cold dark.<br>Wind the mechanism. Keep the flame alive.</p>
                 <nav class="menu-actions" aria-label="Main menu">
                   <button class="menu-button menu-button-primary" type="button" data-action="play">
-                    <span class="menu-button-index">01</span><span class="menu-button-copy"><strong>Play Game</strong><small>Enter the thermal chamber</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
+                    <span class="menu-button-index">01</span><span class="menu-button-copy"><strong>Play Game</strong><small>Continue your expedition</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
                   </button>
                   <button class="menu-button" type="button" data-action="levels">
                     <span class="menu-button-index">02</span><span class="menu-button-copy"><strong>Level Selection</strong><small>Choose your expedition</small></span><span class="menu-arrow" aria-hidden="true">→</span>
@@ -76,21 +76,37 @@
               <p class="eyebrow">SELECT AN EXPEDITION</p>
               <h2 class="screen-title" id="levelsTitle">Choose your <span>temperature.</span></h2>
               <p class="screen-intro">Every chamber has its own rhythm. Select a level to wind the mechanism.</p>
+              <p class="progress-status" id="progressStatus" role="status" aria-live="polite">Progress saves automatically in this browser.</p>
               <div class="level-grid">
                 <button class="level-card" type="button" data-level="0">
                   <span class="level-index">I <span>· INTRODUCTORY</span></span><strong>The First Spark</strong>
+                  <span class="level-status" data-level-status>UNLOCKED</span>
                   <span class="level-description">A quiet first winding. Learn the thermopile, then open the door.</span>
-                  <span class="level-stats"><span>01 / PALLET</span><span>120 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
+                  <span class="level-stats"><span>01 / PALLET</span><span>120 SECONDS</span></span><span class="level-enter"><span class="level-enter-label">BEGIN EXPEDITION</span><span aria-hidden="true">↗</span></span>
                 </button>
-                <button class="level-card level-card-featured" type="button" data-level="1">
-                  <span class="level-index">II <span>· BALANCED</span></span><strong>The Brassworks</strong>
-                  <span class="level-description">The observatory's standard calibration. A fair test of nerve.</span>
-                  <span class="level-stats"><span>03 / PALLET</span><span>75 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
+                <button class="level-card" type="button" data-level="1" aria-disabled="true">
+                  <span class="level-index">II <span>· INERTIAL</span></span><strong>Gravity Shift</strong>
+                  <span class="level-status" data-level-status>LOCKED</span>
+                  <span class="level-description">A quicker winding and fresh pursuers push beyond the tutorial.</span>
+                  <span class="level-stats"><span>02 / PALLET</span><span>105 SECONDS</span></span><span class="level-enter"><span class="level-enter-label">LOCKED</span><span aria-hidden="true">⌑</span></span>
                 </button>
-                <button class="level-card" type="button" data-level="2">
-                  <span class="level-index">III <span>· SEVERE</span></span><strong>The Deep Freeze</strong>
-                  <span class="level-description">A hostile chamber. Quick gears, precious little time.</span>
-                  <span class="level-stats"><span>04 / PALLET</span><span>65 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
+                <button class="level-card" type="button" data-level="2" aria-disabled="true">
+                  <span class="level-index">III <span>· CALIBRATION</span></span><strong>The Thermal Circuit</strong>
+                  <span class="level-status" data-level-status>LOCKED</span>
+                  <span class="level-description">A tighter deadline and faster pursuers test your timing.</span>
+                  <span class="level-stats"><span>02 / PALLET</span><span>95 SECONDS</span></span><span class="level-enter"><span class="level-enter-label">LOCKED</span><span aria-hidden="true">⌑</span></span>
+                </button>
+                <button class="level-card" type="button" data-level="3" aria-disabled="true">
+                  <span class="level-index">IV <span>· UNSTABLE</span></span><strong>The Slipping Mainspring</strong>
+                  <span class="level-status" data-level-status>LOCKED</span>
+                  <span class="level-description">Charge three units per pallet as the mechanism grows more hostile.</span>
+                  <span class="level-stats"><span>03 / PALLET</span><span>80 SECONDS</span></span><span class="level-enter"><span class="level-enter-label">LOCKED</span><span aria-hidden="true">⌑</span></span>
+                </button>
+                <button class="level-card" type="button" data-level="4" aria-disabled="true">
+                  <span class="level-index">V <span>· FINAL</span></span><strong>The Final Escapement</strong>
+                  <span class="level-status" data-level-status>LOCKED</span>
+                  <span class="level-description">Four units per pallet. Five pursuers. The final seventy seconds.</span>
+                  <span class="level-stats"><span>04 / PALLET</span><span>70 SECONDS</span></span><span class="level-enter"><span class="level-enter-label">LOCKED</span><span aria-hidden="true">⌑</span></span>
                 </button>
               </div>
             </section>

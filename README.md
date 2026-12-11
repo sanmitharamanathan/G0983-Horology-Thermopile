@@ -19,14 +19,18 @@ You can also serve the folder with any static HTTP server. The game has no build
 - **Restart:** R, or use the on-screen button after a round.
 - **Touch:** hold the directional buttons and tap **E · Interact** below the game.
 
-The heat store holds four units. The First Spark needs one unit per pallet; the later chambers require three or four units per pallet.
+The heat store holds four units. Pallet requirements increase from one heat unit in The First Spark to two, three, or four units in later chambers.
 
 The introductory **The First Spark** level has two fixed cooling embers, one heat unit per pallet, a short on-screen tutorial, and no pursuers or rotating gearwork. Charging both pallets opens the auxiliary door and completes the level.
 
+## Level progression
+
+The five expeditions are **The First Spark**, **Gravity Shift**, **The Thermal Circuit**, **The Slipping Mainspring**, and **The Final Escapement**. Only The First Spark is initially unlocked. Completing a level unlocks the next one; completed levels remain available to replay. Completion progress is saved in this browser with `localStorage`.
+
 ## Main menu
 
-- **Play Game** starts The First Spark by default, or your last selected chamber.
-- **Level Selection** opens The First Spark, The Brassworks, and The Deep Freeze.
+- **Play Game** starts the next unlocked expedition.
+- **Level Selection** shows each expedition's locked, unlocked, or completed state.
 - **How to Play** opens the field manual.
 - **Settings** toggles reduced motion and high-contrast visuals.
 - Credits are displayed on the main menu.
