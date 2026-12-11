@@ -13,6 +13,7 @@ You can also serve the folder with any static HTTP server. The game has no build
 ## Controls
 
 - **Move:** arrow keys or W/A/S/D.
+- **Navigate the chamber:** avoid the solid brass gearwork and blue-steel pursuers; the inner frame marks the movement boundary.
 - **Pause or resume:** Escape or P, or use the Pause button.
 - **Restart:** R, or use the on-screen button after a round.
 - **Touch:** hold the directional buttons below the game.

@@ -27,9 +27,9 @@
   const heldPointers = new Map();
   const gears = Array.from({ length: 7 }, (_, index) => ({
     angle: index * 0.9,
-    radius: 16 + (index % 3) * 5,
+    radius: 8 + (index % 3) * 2,
     speed: (index % 2 ? -1 : 1) * (0.25 + (index % 3) * 0.07),
-    orbit: 35 + (index % 3) * 16,
+    orbit: 22 + (index % 3) * 11,
   }));
   const particles = Array.from({ length: 48 }, (_, index) => ({
     x: (index * 137.5) % 1000,
@@ -43,13 +43,33 @@
     phase: index * 2.23,
     size: 1.2 + (index % 3) * 0.55,
   }));
+  const obstacleLayout = Array.from({ length: 5 }, (_, index) => ({
+    angle: -Math.PI / 2 + index * Math.PI * 2 / 5,
+    radius: [16, 15, 18, 16, 17][index],
+    teeth: [10, 8, 10, 8, 10][index],
+    rotation: index * 0.31,
+    speed: (index % 2 ? -1 : 1) * (0.18 + index * 0.025),
+  }));
 
   let width = 0;
   let height = 0;
   let dpr = 1;
   let state = "menu";
   let activeLevelIndex = 1;
-  let player = { x: 0, y: 0, radius: 11, speed: 220, invulnerable: 0 };
+  let player = {
+    x: 0,
+    y: 0,
+    radius: 18,
+    speed: 220,
+    velocityX: 0,
+    velocityY: 0,
+    facingX: 0,
+    facingY: -1,
+    walkTime: 0,
+    moving: false,
+    invulnerable: 0,
+  };
+  let obstacles = [];
   let embers = [];
   let hazards = [];
   let collected = 0;
@@ -68,6 +88,82 @@
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const rand = (min, max) => min + Math.random() * (max - min);
   const currentLevel = () => LEVELS[activeLevelIndex];
+
+  function arenaBounds() {
+    return { left: 12, right: width - 12, top: 60, bottom: height - 10 };
+  }
+
+  function layoutObstacles() {
+    const orbit = Math.min(width, height) * 0.25;
+    const centerX = width / 2;
+    const centerY = height * 0.52;
+    obstacles = obstacleLayout.map((obstacle) => ({
+      ...obstacle,
+      x: centerX + Math.cos(obstacle.angle) * orbit,
+      y: centerY + Math.sin(obstacle.angle) * orbit,
+    }));
+  }
+
+  function overlapsObstacle(x, y, clearance = 0) {
+    return obstacles.some((obstacle) =>
+      Math.hypot(x - obstacle.x, y - obstacle.y) < obstacle.radius + clearance,
+    );
+  }
+
+  function separatePlayerFromObstacles() {
+    const bounds = arenaBounds();
+    for (let pass = 0; pass < 3; pass++) {
+      obstacles.forEach((obstacle) => {
+        let dx = player.x - obstacle.x;
+        let dy = player.y - obstacle.y;
+        let distance = Math.hypot(dx, dy);
+        const minimumDistance = player.radius + obstacle.radius + 0.5;
+        if (distance >= minimumDistance) return;
+        if (distance === 0) {
+          dx = 0;
+          dy = -1;
+          distance = 1;
+        }
+        player.x = obstacle.x + dx / distance * minimumDistance;
+        player.y = obstacle.y + dy / distance * minimumDistance;
+      });
+      player.x = clamp(player.x, bounds.left + player.radius, bounds.right - player.radius);
+      player.y = clamp(player.y, bounds.top + player.radius, bounds.bottom - player.radius);
+    }
+  }
+
+  function movePlayer(dx, dy) {
+    const bounds = arenaBounds();
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / (player.radius * 0.35)));
+    const stepX = dx / steps;
+    const stepY = dy / steps;
+    for (let step = 0; step < steps; step++) {
+      if (stepX !== 0) {
+        const nextX = clamp(player.x + stepX, bounds.left + player.radius, bounds.right - player.radius);
+        if (nextX === player.x || overlapsObstacle(nextX, player.y, player.radius)) player.velocityX = 0;
+        else player.x = nextX;
+      }
+      if (stepY !== 0) {
+        const nextY = clamp(player.y + stepY, bounds.top + player.radius, bounds.bottom - player.radius);
+        if (nextY === player.y || overlapsObstacle(player.x, nextY, player.radius)) player.velocityY = 0;
+        else player.y = nextY;
+      }
+    }
+  }
+
+  function findEmberPosition() {
+    const margin = 30;
+    let x = width / 2;
+    let y = height / 2;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      x = rand(margin, Math.max(margin + 1, width - margin));
+      y = rand(80, Math.max(81, height - margin));
+      if (Math.hypot(x - player.x, y - player.y) >= 90 && !overlapsObstacle(x, y, player.radius + 12)) {
+        return { x, y };
+      }
+    }
+    return { x, y };
+  }
 
   function showScreen(screenId) {
     screens.forEach((screen) => { screen.hidden = screen.id !== screenId; });
@@ -102,12 +198,19 @@
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    layoutObstacles();
+    const bounds = arenaBounds();
     if (oldWidth && oldHeight) {
-      player.x = clamp(player.x / oldWidth * width, 22, width - 22);
-      player.y = clamp(player.y / oldHeight * height, 66, height - 24);
+      player.x = clamp(player.x / oldWidth * width, bounds.left + player.radius, bounds.right - player.radius);
+      player.y = clamp(player.y / oldHeight * height, bounds.top + player.radius, bounds.bottom - player.radius);
       embers.forEach((ember) => {
         ember.x = clamp(ember.x / oldWidth * width, 30, width - 30);
         ember.y = clamp(ember.y / oldHeight * height, 74, height - 30);
+        if (overlapsObstacle(ember.x, ember.y, player.radius + 12)) {
+          const position = findEmberPosition();
+          ember.x = position.x;
+          ember.y = position.y;
+        }
       });
       hazards.forEach((hazard) => {
         hazard.x = clamp(hazard.x / oldWidth * width, 25, width - 25);
@@ -117,13 +220,30 @@
       player.x = width / 2;
       player.y = height / 2;
     }
+    separatePlayerFromObstacles();
+    player.velocityX = 0;
+    player.velocityY = 0;
+    player.moving = false;
+    player.walkTime = 0;
     draw();
   }
 
   function beginGame() {
     const level = currentLevel();
     state = "running";
-    player = { x: width / 2, y: height / 2, radius: 11, speed: 220, invulnerable: 0 };
+    player = {
+      x: width / 2,
+      y: height / 2,
+      radius: 18,
+      speed: 220,
+      velocityX: 0,
+      velocityY: 0,
+      facingX: 0,
+      facingY: -1,
+      walkTime: 0,
+      moving: false,
+      invulnerable: 0,
+    };
     embers = [];
     hazards = [];
     collected = 0;
@@ -194,13 +314,7 @@
   }
 
   function spawnEmber() {
-    const margin = 30;
-    let x = rand(margin, Math.max(margin + 1, width - margin));
-    let y = rand(80, Math.max(81, height - margin));
-    for (let attempt = 0; attempt < 8 && Math.hypot(x - player.x, y - player.y) < 90; attempt++) {
-      x = rand(margin, Math.max(margin + 1, width - margin));
-      y = rand(80, Math.max(81, height - margin));
-    }
+    const { x, y } = findEmberPosition();
     embers.push({ x, y, phase: rand(0, Math.PI * 2), life: 0 });
   }
 
@@ -236,8 +350,36 @@
     if (keys.has("arrowdown") || keys.has("s") || keys.has("down")) dy += 1;
     if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
 
-    player.x = clamp(player.x + dx * player.speed * dt, player.radius + 3, width - player.radius - 3);
-    player.y = clamp(player.y + dy * player.speed * dt, 61 + player.radius, height - player.radius - 4);
+    const acceleration = 1500 * dt;
+    const friction = 1700 * dt;
+    if (dx) player.velocityX += dx * acceleration;
+    else player.velocityX = player.velocityX > 0
+      ? Math.max(0, player.velocityX - friction)
+      : Math.min(0, player.velocityX + friction);
+    if (dy) player.velocityY += dy * acceleration;
+    else player.velocityY = player.velocityY > 0
+      ? Math.max(0, player.velocityY - friction)
+      : Math.min(0, player.velocityY + friction);
+    const speed = Math.hypot(player.velocityX, player.velocityY);
+    if (speed > player.speed) {
+      player.velocityX *= player.speed / speed;
+      player.velocityY *= player.speed / speed;
+    }
+
+    const oldX = player.x;
+    const oldY = player.y;
+    movePlayer(player.velocityX * dt, player.velocityY * dt);
+    const movedX = player.x - oldX;
+    const movedY = player.y - oldY;
+    player.moving = Math.hypot(movedX, movedY) > 0.2;
+    if (player.moving) {
+      const distance = Math.hypot(movedX, movedY);
+      player.facingX = movedX / distance;
+      player.facingY = movedY / distance;
+      player.walkTime += dt;
+    } else {
+      player.walkTime = 0;
+    }
     player.invulnerable = Math.max(0, player.invulnerable - dt);
 
     emberClock -= dt;
@@ -333,6 +475,61 @@
     ctx.restore();
   }
 
+  function drawArenaBoundary() {
+    const bounds = arenaBounds();
+    const right = bounds.right;
+    const bottom = bounds.bottom;
+    const corner = 18;
+    ctx.save();
+    ctx.strokeStyle = highContrast ? "rgba(216, 179, 112, .62)" : "rgba(151, 113, 56, .32)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bounds.left + 0.5, bounds.top + 0.5, right - bounds.left - 1, bottom - bounds.top - 1);
+    ctx.strokeStyle = "rgba(203, 151, 80, .62)";
+    ctx.lineWidth = 1.4;
+    [
+      [bounds.left, bounds.top, 1, 1],
+      [right, bounds.top, -1, 1],
+      [bounds.left, bottom, 1, -1],
+      [right, bottom, -1, -1],
+    ].forEach(([x, y, horizontal, vertical]) => {
+      ctx.beginPath();
+      ctx.moveTo(x + horizontal * corner, y);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x, y + vertical * corner);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x + horizontal * 4, y + vertical * 4, 1.8, 0, Math.PI * 2);
+      ctx.fillStyle = "#b98b4e";
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  function drawMechanicalObstacles(gearTime) {
+    obstacles.forEach((obstacle) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(obstacle.x, obstacle.y, obstacle.radius + 5, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(181, 136, 69, .34)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.setLineDash([2, 4]);
+      ctx.beginPath();
+      ctx.arc(obstacle.x, obstacle.y, obstacle.radius + 8, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(181, 136, 69, .2)";
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawGear(
+        obstacle.x,
+        obstacle.y,
+        obstacle.radius,
+        obstacle.rotation + (reducedMotion ? 0 : gearTime * obstacle.speed),
+        obstacle.teeth,
+      );
+      ctx.restore();
+    });
+  }
+
   function drawBackground() {
     const gearTime = reducedMotion ? 0 : (state === "running" ? gameTime : ambientTime);
     const gradient = ctx.createRadialGradient(width * 0.51, height * 0.52, 4, width * 0.51, height * 0.52, Math.max(width, height) * 0.76);
@@ -407,6 +604,7 @@
       drawGear(x, y, gear.radius, -gearTime * gear.speed * 0.6, 8 + (index % 3) * 2);
     });
     ctx.restore();
+    drawMechanicalObstacles(gearTime);
 
     ctx.save();
     ctx.setLineDash([2, 7]);
@@ -466,35 +664,92 @@
   }
 
   function drawPlayer() {
-    const flicker = player.invulnerable > 0 && Math.floor(gameTime * 14) % 2 === 0;
+    const flicker = !reducedMotion && player.invulnerable > 0 && Math.floor(gameTime * 14) % 2 === 0;
     if (flicker) return;
-    const radius = player.radius;
-    const glow = ctx.createRadialGradient(player.x, player.y, 1, player.x, player.y, 31);
-    glow.addColorStop(0, "rgba(255, 163, 63, .38)");
+    const bob = reducedMotion ? 0 : (player.moving ? Math.sin(player.walkTime * 15) * 1.1 : Math.sin(gameTime * 3) * 0.35);
+    const angle = Math.atan2(player.facingY, player.facingX) + Math.PI / 2;
+    const glow = ctx.createRadialGradient(player.x, player.y, 1, player.x, player.y, 34);
+    glow.addColorStop(0, "rgba(255, 163, 63, .42)");
     glow.addColorStop(1, "rgba(250, 121, 34, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(player.x, player.y, 31, 0, Math.PI * 2);
+    ctx.arc(player.x, player.y, 34, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
-    ctx.translate(player.x, player.y);
-    ctx.rotate(reducedMotion ? 0 : gameTime * 1.1);
-    ctx.fillStyle = "#a5793e";
-    ctx.strokeStyle = "#f4c77c";
-    ctx.lineWidth = 1.4;
+    ctx.translate(player.x, player.y + bob);
+    ctx.rotate(angle);
+
+    if (player.moving && !reducedMotion) {
+      const stride = Math.sin(player.walkTime * 15) * 1.5;
+      ctx.strokeStyle = "#c18a48";
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-4, 8);
+      ctx.lineTo(-5 - stride, 12);
+      ctx.moveTo(4, 8);
+      ctx.lineTo(5 + stride, 12);
+      ctx.stroke();
+      ctx.fillStyle = "#f0a24b";
+      ctx.beginPath();
+      ctx.moveTo(-3, 12);
+      ctx.lineTo(0, 17 + Math.abs(stride));
+      ctx.lineTo(3, 12);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    drawGear(-11, 0, 5, reducedMotion ? 0 : gameTime * 1.8, 8);
+    drawGear(11, 0, 5, reducedMotion ? 0 : -gameTime * 1.8, 8);
+
     ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.ellipse(0, 1, 9.5, 12, 0, 0, Math.PI * 2);
+    const brass = ctx.createLinearGradient(-8, -8, 8, 10);
+    brass.addColorStop(0, "#f3ce83");
+    brass.addColorStop(0.42, "#ba8742");
+    brass.addColorStop(1, "#75502c");
+    ctx.fillStyle = brass;
+    ctx.strokeStyle = "#f6d79a";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 9.5, 12, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
     ctx.beginPath();
-    ctx.arc(0, 0, radius * 0.66, 0, Math.PI * 2);
-    ctx.fillStyle = "#39291a";
+    ctx.ellipse(0, 1, 7.2, 9.3, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#5b3e22";
     ctx.fill();
+    ctx.strokeStyle = "#e9b86a";
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+
+    roundedRect(-6, -6, 12, 7, 2.5);
+    ctx.fillStyle = "#28251f";
+    ctx.fill();
+    ctx.strokeStyle = "#d5b16e";
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    ctx.fillStyle = "#ffca72";
+    ctx.shadowColor = "#ff9f3f";
+    ctx.shadowBlur = 7;
     ctx.beginPath();
-    ctx.arc(0, 0, radius * 0.35, 0, Math.PI * 2);
-    ctx.fillStyle = "#ffb14f";
-    ctx.shadowColor = "#ff8e35";
-    ctx.shadowBlur = 12;
+    ctx.arc(-2.7, -2.7, 1.1, 0, Math.PI * 2);
+    ctx.arc(2.7, -2.7, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(0, -15);
+    ctx.strokeStyle = "#e0b56d";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -16, 1.8, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffd17c";
+    ctx.shadowColor = "#ff9c3d";
+    ctx.shadowBlur = 8;
     ctx.fill();
     ctx.restore();
   }
@@ -559,6 +814,7 @@
     if (!width || !height) return;
     ctx.clearRect(0, 0, width, height);
     drawBackground();
+    drawArenaBoundary();
     if (state !== "menu") {
       embers.forEach(drawEmber);
       hazards.forEach(drawHazard);
