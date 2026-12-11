@@ -47,6 +47,7 @@
   const COIL_REST_DURATION = 3.1;
   const CIRCUIT_FLOW_RATE = 0.72;
   const CIRCUIT_LEAK_FRACTION = 0.28;
+  const THERMAL_NODE_SEQUENCE = ["A", "B", "C"];
   const GRAVITY_DIRECTIONS = [
     { name: "DOWN", x: 0, y: 1 },
     { name: "LEFT", x: -1, y: 0 },
@@ -125,8 +126,8 @@
     },
   ];
   const thermalCircuitSwitchLayout = [
-    { id: "A-B", xRatio: 0.50, yRatio: 0.33, radius: 12 },
-    { id: "B-C", xRatio: 0.74, yRatio: 0.48, radius: 12 },
+    { id: "A-B", xRatio: 0.50, yRatio: 0.33, radius: 12, initialDirection: 1, requiredDirection: 1 },
+    { id: "B-C", xRatio: 0.74, yRatio: 0.48, radius: 12, initialDirection: -1, requiredDirection: 1 },
   ];
 
   let width = 0;
@@ -161,7 +162,9 @@
   let storedHeat = 0;
   let totalHeatCollected = 0;
   let thermalHeatLeaked = 0;
-  let circuitSwitchReminderShown = false;
+  let circuitSequenceProgress = 0;
+  let circuitSequenceError = 0;
+  let circuitRequirementReminderShown = false;
   let auxiliaryDoorOpen = false;
   let hazards = [];
   let mainspringCoils = [];
@@ -355,12 +358,15 @@
 
   function initializeThermalCircuit() {
     thermalHeatLeaked = 0;
-    circuitSwitchReminderShown = false;
+    circuitSequenceProgress = 0;
+    circuitSequenceError = 0;
+    circuitRequirementReminderShown = false;
     circuitSwitches = currentLevel().thermalCircuit
       ? thermalCircuitSwitchLayout.map((circuitSwitch) => ({
           ...circuitSwitch,
           x: width * circuitSwitch.xRatio,
           y: height * circuitSwitch.yRatio,
+          direction: circuitSwitch.initialDirection,
           active: false,
         }))
       : [];
@@ -723,6 +729,8 @@
       energy: 0,
       flash: 0,
       pulse: 0,
+      activated: false,
+      sequenceError: 0,
     }));
     layoutNodes();
     initializeThermalCircuit();
@@ -753,7 +761,7 @@
     } else if (level.gravityRotation) {
       announcements.textContent = `${level.name} started with three pallets. Gravity turns every fifth move or E interaction; avoid the warning-lit mainspring track.`;
     } else if (level.thermalCircuit) {
-      announcements.textContent = "Feed heat into pallet A. Activate both bypass switches to connect the intact pipes; the damaged C–A pipe leaks energy.";
+      announcements.textContent = "Feed pallet A, then follow the faintly marked activation order. Open and aim both pipes; changing a switch restarts the sequence.";
     } else {
       announcements.textContent = `${level.name} expedition started. Collect heat and charge all ${nodes.length} thermopile pallets.`;
     }
@@ -851,19 +859,121 @@
     return true;
   }
 
+  function injectCircuitHeat(node) {
+    if (storedHeat < 1) {
+      announcements.textContent = "No stored heat. Collect a cooling ember before feeding pallet A.";
+      return false;
+    }
+    if (node.energy + 1 > currentLevel().nodeEnergy + 0.0001) {
+      announcements.textContent = "Pallet A needs room for a full heat unit. Let the circuit carry its energy first.";
+      return false;
+    }
+    consumeHeat();
+    node.energy = Math.min(currentLevel().nodeEnergy, node.energy + 1);
+    node.flash = 0.9;
+    node.pulse = 1;
+    return true;
+  }
+
+  function resetCircuitNodeSequence(wrongNode) {
+    const lostHeat = storedHeat > 0;
+    if (lostHeat) storedHeat--;
+    circuitSequenceProgress = 0;
+    circuitSequenceError = 1.2;
+    nodes.forEach((node) => {
+      node.activated = false;
+      node.sequenceError = node === wrongNode ? 1 : 0;
+    });
+    announcements.textContent = lostHeat
+      ? `Wrong pallet ${wrongNode.id}. One stored heat unit was lost; restart the sequence at pallet A.`
+      : `Wrong pallet ${wrongNode.id}. The sequence reset to pallet A; no stored heat was available to lose.`;
+    return false;
+  }
+
+  function activateCircuitNode(node) {
+    const expectedId = THERMAL_NODE_SEQUENCE[circuitSequenceProgress];
+    if (node.id === "A" && (node.activated || circuitSequenceProgress === 0)) {
+      const canInject = storedHeat > 0
+        && node.energy + 1 <= currentLevel().nodeEnergy + 0.0001;
+      if (canInject) injectCircuitHeat(node);
+      else if (node.energy <= 0) {
+        announcements.textContent = "Pallet A needs stored heat before it can start the activation sequence.";
+        return false;
+      }
+
+      if (!node.activated && expectedId === "A") {
+        node.activated = true;
+        circuitSequenceProgress++;
+        announcements.textContent = `Pallet A accepted as sequence step 1 of ${THERMAL_NODE_SEQUENCE.length}. Follow the warm junctions.`;
+      } else {
+        announcements.textContent = canInject
+          ? "Heat injected at pallet A. It is routing through the connected pathways."
+          : "Pallet A is already active. Heat must enter here to feed the circuit.";
+      }
+      updateAuxiliaryDoor();
+      return true;
+    }
+
+    if (circuitSequenceProgress >= THERMAL_NODE_SEQUENCE.length) {
+      announcements.textContent = "The node sequence is complete. Feed additional heat through pallet A.";
+      return false;
+    }
+    if (node.id !== expectedId) return resetCircuitNodeSequence(node);
+    if (node.energy <= 0) {
+      announcements.textContent = `Pallet ${node.id} has no incoming heat yet. Open and aim the pipe toward it first.`;
+      return false;
+    }
+
+    node.activated = true;
+    node.flash = 0.9;
+    node.pulse = 1;
+    circuitSequenceProgress++;
+    announcements.textContent = `Pallet ${node.id} accepted as sequence step ${circuitSequenceProgress} of ${THERMAL_NODE_SEQUENCE.length}.`;
+    updateAuxiliaryDoor();
+    return true;
+  }
+
+  function resetCircuitSequenceForRouting() {
+    if (circuitSequenceProgress === 0) return false;
+    circuitSequenceProgress = 0;
+    nodes.forEach((node) => { node.activated = false; });
+    circuitSequenceError = 0.45;
+    return true;
+  }
+
+  function circuitSwitchFlowLabel(circuitSwitch) {
+    const route = thermalCircuitRoutes.find((candidate) => candidate.switchId === circuitSwitch.id);
+    if (!route) return "DISCONNECTED";
+    const source = circuitSwitch.direction > 0 ? route.from : route.to;
+    const destination = circuitSwitch.direction > 0 ? route.to : route.from;
+    return `${source}→${destination}`;
+  }
+
+  function circuitOutstandingRequirements() {
+    const requirements = [];
+    if (circuitSequenceProgress < THERMAL_NODE_SEQUENCE.length) {
+      requirements.push("activate all three pallets in the correct order");
+    }
+    const closedSwitches = circuitSwitches.filter((circuitSwitch) => !circuitSwitch.active);
+    if (closedSwitches.length) {
+      requirements.push(`open ${closedSwitches.map((circuitSwitch) => circuitSwitch.id).join(" and ")}`);
+    }
+    const misalignedSwitches = circuitSwitches.filter((circuitSwitch) =>
+      circuitSwitch.active && circuitSwitch.direction !== circuitSwitch.requiredDirection,
+    );
+    if (misalignedSwitches.length) {
+      const desiredFlow = misalignedSwitches.map((circuitSwitch) =>
+        circuitSwitchFlowLabel({ ...circuitSwitch, direction: circuitSwitch.requiredDirection }),
+      );
+      requirements.push(`aim ${misalignedSwitches.map((circuitSwitch, index) => `${circuitSwitch.id} toward ${desiredFlow[index]}`).join(" and ")}`);
+    }
+    return requirements;
+  }
+
   function transferHeatToNode(node) {
     if (!nodes.includes(node)) return false;
-    if (currentLevel().thermalCircuit) {
-      if (node.id !== "A") {
-        announcements.textContent = "Heat must enter at pallet A. Open the bypass switches to route energy onward.";
-        return false;
-      }
-      if (node.energy + 1 > currentLevel().nodeEnergy + 0.0001) {
-        announcements.textContent = "Pallet A needs room for a full heat unit. Let the circuit carry its energy first.";
-        return false;
-      }
-    } else if (node.energy >= currentLevel().nodeEnergy) return false;
-
+    if (currentLevel().thermalCircuit) return activateCircuitNode(node);
+    if (node.energy >= currentLevel().nodeEnergy) return false;
     if (!consumeHeat()) {
       announcements.textContent = "No stored heat. Collect a cooling ember first.";
       return false;
@@ -871,19 +981,20 @@
     node.energy = Math.min(currentLevel().nodeEnergy, node.energy + 1);
     node.flash = 0.9;
     node.pulse = 1;
-    announcements.textContent = currentLevel().thermalCircuit
-      ? `One heat unit entered source pallet A. It will flow through connected pipes; the damaged C–A branch leaks heat.`
-      : `Pallet ${node.id} received heat: ${node.energy} of ${currentLevel().nodeEnergy}.`;
+    announcements.textContent = `Pallet ${node.id} received heat: ${node.energy} of ${currentLevel().nodeEnergy}.`;
     updateAuxiliaryDoor();
     updateTutorial();
     return true;
   }
 
-  function activateCircuitSwitch(circuitSwitch) {
-    if (!currentLevel().thermalCircuit || !circuitSwitches.includes(circuitSwitch) || circuitSwitch.active) return false;
-    circuitSwitch.active = true;
-    circuitSwitchReminderShown = false;
-    announcements.textContent = `${circuitSwitch.id} bypass switch engaged. Its pipe is connected and can now carry heat.`;
+  function operateCircuitSwitch(circuitSwitch) {
+    if (!currentLevel().thermalCircuit || !circuitSwitches.includes(circuitSwitch)) return false;
+    const sequenceReset = resetCircuitSequenceForRouting();
+    const wasOpen = circuitSwitch.active;
+    if (wasOpen) circuitSwitch.direction *= -1;
+    else circuitSwitch.active = true;
+    circuitRequirementReminderShown = false;
+    announcements.textContent = `${circuitSwitch.id} pipe ${wasOpen ? "reversed" : "opened"}: flow is now ${circuitSwitchFlowLabel(circuitSwitch)}.${sequenceReset ? " The node sequence restarted at A." : ""}`;
     updateAuxiliaryDoor();
     return true;
   }
@@ -899,13 +1010,22 @@
       const from = nodes.find((node) => node.id === route.from);
       const to = nodes.find((node) => node.id === route.to);
       if (!from || !to) return;
-      const difference = from.energy - to.energy;
-      if (Math.abs(difference) < 0.0001) return;
-      const source = difference > 0 ? from : to;
-      const destination = difference > 0 ? to : from;
+      let source;
+      let destination;
+      if (circuitSwitch) {
+        source = circuitSwitch.direction > 0 ? from : to;
+        destination = circuitSwitch.direction > 0 ? to : from;
+      } else {
+        const difference = from.energy - to.energy;
+        if (Math.abs(difference) < 0.0001) return;
+        source = difference > 0 ? from : to;
+        destination = difference > 0 ? to : from;
+      }
+      const difference = source.energy - destination.energy;
+      if (difference < 0.0001) return;
       const transfer = Math.min(
         CIRCUIT_FLOW_RATE * dt,
-        Math.abs(difference) * 0.5,
+        difference * 0.5,
         source.energy,
         currentLevel().nodeEnergy - destination.energy,
       );
@@ -927,14 +1047,18 @@
   function updateAuxiliaryDoor() {
     const nodesCharged = nodes.length === (currentLevel().nodeCount || 2)
       && nodes.every((node) => node.energy >= currentLevel().nodeEnergy);
-    const closedSwitches = circuitSwitches.filter((circuitSwitch) => !circuitSwitch.active);
+    const requirements = currentLevel().thermalCircuit ? circuitOutstandingRequirements() : [];
     const switchesReady = !currentLevel().thermalCircuit
-      || (circuitSwitches.length > 0 && closedSwitches.length === 0);
-    if (nodesCharged && !switchesReady && !circuitSwitchReminderShown) {
-      announcements.textContent = `All pallets are charged. Activate the ${closedSwitches.map((circuitSwitch) => circuitSwitch.id).join(" and ")} switch${closedSwitches.length > 1 ? "es" : ""} to complete the circuit.`;
-      circuitSwitchReminderShown = true;
+      || (circuitSwitches.length > 0 && !requirements.some((requirement) =>
+        requirement.startsWith("open ") || requirement.startsWith("aim "),
+      ));
+    const sequenceReady = !currentLevel().thermalCircuit
+      || circuitSequenceProgress === THERMAL_NODE_SEQUENCE.length;
+    if (nodesCharged && (!switchesReady || !sequenceReady) && !circuitRequirementReminderShown) {
+      announcements.textContent = `All pallets are charged. ${requirements.join("; ")} to complete the circuit.`;
+      circuitRequirementReminderShown = true;
     }
-    const nowOpen = nodesCharged && switchesReady;
+    const nowOpen = nodesCharged && switchesReady && sequenceReady;
     if (nowOpen && !auxiliaryDoorOpen) {
       auxiliaryDoorOpen = true;
       announcements.textContent = currentLevel().thermalCircuit
@@ -952,12 +1076,11 @@
       if (distance <= player.radius + ember.radius + 16) targets.push({ type: "ember", target: ember, distance });
     });
     nodes.forEach((node) => {
-      if (node.energy >= currentLevel().nodeEnergy) return;
+      if (!currentLevel().thermalCircuit && node.energy >= currentLevel().nodeEnergy) return;
       const distance = Math.hypot(player.x - node.x, player.y - node.y);
       if (distance <= player.radius + node.radius + 30) targets.push({ type: "node", target: node, distance });
     });
     circuitSwitches.forEach((circuitSwitch) => {
-      if (circuitSwitch.active) return;
       const distance = Math.hypot(player.x - circuitSwitch.x, player.y - circuitSwitch.y);
       if (distance <= player.radius + circuitSwitch.radius + 32) {
         targets.push({ type: "switch", target: circuitSwitch, distance });
@@ -979,14 +1102,16 @@
     }
     if (interaction.type === "ember") collectHeat(interaction.target);
     else if (interaction.type === "node") transferHeatToNode(interaction.target);
-    else if (interaction.type === "switch") activateCircuitSwitch(interaction.target);
+    else if (interaction.type === "switch") operateCircuitSwitch(interaction.target);
     else if (!auxiliaryDoorOpen) {
-      const needsSwitch = currentLevel().thermalCircuit
-        && nodes.every((node) => node.energy >= currentLevel().nodeEnergy)
-        && circuitSwitches.some((circuitSwitch) => !circuitSwitch.active);
-      if (needsSwitch) {
-        const closedSwitches = circuitSwitches.filter((circuitSwitch) => !circuitSwitch.active);
-        announcements.textContent = `The pallets are charged, but the ${closedSwitches.map((circuitSwitch) => circuitSwitch.id).join(" and ")} switch${closedSwitches.length > 1 ? "es" : ""} must be activated to open the door.`;
+      const needsCircuit = currentLevel().thermalCircuit;
+      const nodesCharged = nodes.every((node) => node.energy >= currentLevel().nodeEnergy);
+      if (needsCircuit && nodesCharged) {
+        const remaining = circuitOutstandingRequirements();
+        announcements.textContent = remaining.length
+          ? `The circuit is not ready: ${remaining.join("; ")}.`
+          : "The circuit is complete; the auxiliary door is opening.";
+        updateAuxiliaryDoor();
       } else {
         announcements.textContent = `The auxiliary door is sealed. Charge all ${nodes.length} pallets first.`;
       }
@@ -1094,7 +1219,9 @@
     nodes.forEach((node) => {
       node.flash = Math.max(0, node.flash - dt);
       node.pulse = Math.max(0, node.pulse - dt * 1.8);
+      node.sequenceError = Math.max(0, node.sequenceError - dt);
     });
+    circuitSequenceError = Math.max(0, circuitSequenceError - dt);
     emberClock -= dt;
     hazardClock -= dt;
     if (!currentLevel().fixedEmbers && emberClock <= 0 && coolingEmbers.length < (currentLevel().maxEmbers || 6)) {
@@ -1230,11 +1357,16 @@
 
   function circuitRouteStatus(route) {
     if (route.damaged) return "damaged";
-    if (route.blockedAt && !circuitSwitches.some((circuitSwitch) =>
-      circuitSwitch.id === route.switchId && circuitSwitch.active,
-    )) return "inactive";
+    const circuitSwitch = route.switchId
+      ? circuitSwitches.find((candidate) => candidate.id === route.switchId)
+      : null;
+    if (route.blockedAt && !circuitSwitch?.active) return "inactive";
     const from = nodes.find((node) => node.id === route.from);
     const to = nodes.find((node) => node.id === route.to);
+    if (circuitSwitch) {
+      const source = circuitSwitch.direction > 0 ? from : to;
+      return source?.energy > 0 ? "active" : "inactive";
+    }
     return from?.energy > 0 || to?.energy > 0 ? "active" : "inactive";
   }
 
@@ -1310,7 +1442,42 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = active ? "#e7a458" : "#d18b63";
-    ctx.fillText(active ? "OPEN" : `${circuitSwitch.id} / E`, x, y + 13);
+    ctx.fillText(active ? `${circuitSwitchFlowLabel(circuitSwitch)} / E` : `${circuitSwitch.id} / E`, x, y + 13);
+    ctx.restore();
+  }
+
+  function drawCircuitSequenceIndicator() {
+    ctx.save();
+    const x = width / 2 - 43;
+    const y = 30;
+    ctx.font = "6px 'DM Mono', Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#bda176";
+    ctx.fillText("SEQ", x, y);
+    const slotsStart = x + 19;
+    const slotWidth = 10;
+    THERMAL_NODE_SEQUENCE.forEach((_, index) => {
+      const slotX = slotsStart + index * 13;
+      const isComplete = index < circuitSequenceProgress;
+      const isNext = index === circuitSequenceProgress && circuitSequenceError <= 0;
+      roundedRect(slotX, y - 5, slotWidth, 10, 2);
+      ctx.fillStyle = isComplete
+        ? "rgba(232, 153, 72, .7)"
+        : isNext
+          ? `rgba(233, 160, 83, ${0.2 + Math.sin(ambientTime * 4) * 0.08})`
+          : "rgba(56, 44, 29, .55)";
+      ctx.fill();
+      ctx.strokeStyle = isComplete ? "#dfa052" : isNext ? "#b98449" : "#685638";
+      ctx.stroke();
+    });
+    const statusText = circuitSequenceError > 0
+      ? "RESET"
+      : `${circuitSequenceProgress}/${THERMAL_NODE_SEQUENCE.length}`;
+    ctx.font = "6px 'DM Mono', Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = circuitSequenceError > 0 ? "#e17b5d" : "#c5a16b";
+    ctx.fillText(statusText, slotsStart + 43, y);
     ctx.restore();
   }
 
@@ -1558,6 +1725,9 @@
 
   function drawThermopileNode(node) {
     const progress = node.energy / currentLevel().nodeEnergy;
+    const expectedNode = currentLevel().thermalCircuit
+      ? THERMAL_NODE_SEQUENCE[circuitSequenceProgress]
+      : null;
     const glowRadius = node.radius + 22 + node.flash * 20;
     const glow = ctx.createRadialGradient(node.x, node.y, 2, node.x, node.y, glowRadius);
     glow.addColorStop(0, `rgba(255, 159, 65, ${0.12 + node.flash * 0.32 + progress * 0.12})`);
@@ -1581,6 +1751,21 @@
     ctx.strokeStyle = "rgba(196, 151, 83, .5)";
     ctx.lineWidth = 1;
     ctx.stroke();
+    if (currentLevel().thermalCircuit) {
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.radius + 13, 0, Math.PI * 2);
+      ctx.setLineDash(node.activated ? [] : [2, 4]);
+      ctx.strokeStyle = node.sequenceError > 0
+        ? `rgba(218, 91, 67, ${Math.min(1, node.sequenceError)})`
+        : node.activated
+          ? "rgba(239, 177, 91, .9)"
+          : node.id === expectedNode
+            ? `rgba(255, 190, 104, ${0.42 + Math.sin(ambientTime * 4) * 0.18})`
+            : "rgba(117, 91, 53, .28)";
+      ctx.lineWidth = node.id === expectedNode && !node.activated ? 1.8 : 1;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     const nodeRotation = reducedMotion || !currentLevel().rotateGears
       ? 0
       : gameTime * (node.id === "A" ? 0.32 : -0.32);
@@ -1716,15 +1901,19 @@
     } else if (interaction.type === "node") {
       if (currentLevel().thermalCircuit) {
         if (interaction.target.id === "A") {
-          label = storedHeat > 0 ? "E  FEED SOURCE A" : "CIRCUIT SOURCE A";
+          label = storedHeat > 0 ? "E  FEED / ACTIVATE A" : "E  ACTIVATE A";
         } else {
-          label = "HEAT ROUTES FROM A";
+          label = interaction.target.activated
+            ? "E  FEED SOURCE A"
+            : `E  ACTIVATE PALLET ${interaction.target.id}`;
         }
       } else {
         label = storedHeat > 0 ? `E  FEED PALLET ${interaction.target.id}` : "COLLECT HEAT FIRST";
       }
     } else if (interaction.type === "switch") {
-      label = `E  ENGAGE ${interaction.target.id} SWITCH`;
+      label = interaction.target.active
+        ? `E  REVERSE ${interaction.target.id} FLOW`
+        : `E  OPEN ${interaction.target.id} PIPE`;
     } else {
       const palletLabel = nodes.length === 2 ? "BOTH" : "ALL";
       label = auxiliaryDoorOpen ? "E  ENTER AUXILIARY DOOR" : `CHARGE ${palletLabel} PALLETS`;
@@ -1974,6 +2163,7 @@
         ctx.shadowBlur = 0;
       }
     }
+    if (currentLevel().thermalCircuit) drawCircuitSequenceIndicator();
     ctx.restore();
   }
 
