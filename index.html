@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#11100d">
+    <meta name="description" content="A pocketwatch-inspired arcade game. Gather living embers, dodge the cold, and keep the Horology Thermopile ticking.">
+    <title>G0983: Horology Thermopile</title>
+    <link rel="icon" href="assets/thermopile-mark.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="masthead">
+        <div class="brand">
+          <img class="brand-mark" src="assets/thermopile-mark.svg" alt="">
+          <div>
+            <p class="eyebrow">Field instrument No. 0983</p>
+            <h1>Horology <span>Thermopile</span></h1>
+          </div>
+        </div>
+        <p class="masthead-note">A clockwork survival game</p>
+      </header>
+
+      <section class="game-panel" aria-label="Horology Thermopile game">
+        <div class="instrument-bar">
+          <div class="instrument-label"><span class="status-light" aria-hidden="true"></span> THERMAL CHAMBER <span class="bar-divider">/</span> <span id="statusText">STANDBY</span></div>
+          <button class="pause-button" id="pauseButton" type="button" aria-label="Pause game" hidden>Pause <span aria-hidden="true">Ⅱ</span></button>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="gameCanvas" aria-label="Game field. Move with the arrow keys or WASD to collect glowing embers and avoid cold gears.">
+            Your browser does not support HTML Canvas.
+          </canvas>
+          <div class="game-overlay" id="gameOverlay">
+            <div class="overlay-card">
+              <p class="eyebrow" id="overlayEyebrow">A THERMAL EXPEDITION</p>
+              <h2 id="overlayTitle">Wind the<br><span>thermopile.</span></h2>
+              <p class="overlay-copy" id="overlayCopy">Collect 10 living embers before the chamber freezes. Keep clear of the coldwork gears — three strikes and the mechanism stops.</p>
+              <button class="start-button" id="primaryAction" type="button">Start expedition <span aria-hidden="true">↗</span></button>
+              <p class="key-hint" id="keyHint">MOVE <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>or</span> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><br>PAUSE <kbd>ESC</kbd> <span>·</span> RESTART <kbd>R</kbd></p>
+            </div>
+          </div>
+        </div>
+        <div class="instrument-foot">
+          <span><span class="foot-dot" aria-hidden="true"></span> BRASSWORKS OBSERVATORY</span>
+          <span>EST. 18<span class="accent-text">83</span> <span class="bar-divider">·</span> WINDING MECHANISM <span class="foot-dot" aria-hidden="true"></span></span>
+        </div>
+      </section>
+
+      <div class="touch-controls" aria-label="Touch movement controls">
+        <button type="button" data-direction="up" aria-label="Move up">↑</button>
+        <button type="button" data-direction="left" aria-label="Move left">←</button>
+        <button type="button" data-direction="down" aria-label="Move down">↓</button>
+        <button type="button" data-direction="right" aria-label="Move right">→</button>
+      </div>
+
+      <footer class="page-footer">
+        <span>KEEP THE FLAME ALIVE.</span>
+        <span>COLLECT <span class="accent-text">10 EMBERS</span> <span class="bar-divider">·</span> AVOID THE COLD</span>
+      </footer>
+      <p class="sr-only" id="announcements" aria-live="polite"></p>
+    </main>
+  </body>
+</html>

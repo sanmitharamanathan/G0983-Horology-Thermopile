@@ -1,0 +1,248 @@
+:root {
+  color-scheme: dark;
+  font-family: "DM Sans", "Segoe UI", sans-serif;
+  background: #11100d;
+  color: #e6dcc8;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --brass: #bb9253;
+  --muted: #857c6c;
+  --mono: "DM Mono", Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 50% 24%, rgba(108, 72, 32, .12), transparent 56%),
+    repeating-linear-gradient(0deg, transparent, transparent 4px, rgba(255, 255, 255, .008) 5px),
+    #11100d;
+}
+
+button { font: inherit; }
+
+.game-shell {
+  width: min(1120px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: clamp(24px, 5vh, 56px) 0 24px;
+}
+
+.masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+
+.brand { display: flex; align-items: center; gap: 15px; }
+.brand-mark { width: 46px; height: 46px; }
+.eyebrow {
+  margin: 0 0 6px;
+  color: #a68b60;
+  font: 10px/1.3 var(--mono);
+  letter-spacing: .16em;
+}
+h1 {
+  margin: 0;
+  color: #e9dfcc;
+  font: 500 clamp(20px, 3vw, 27px)/1.1 "Playfair Display", Georgia, serif;
+  letter-spacing: .015em;
+}
+h1 span { color: #c58f4b; }
+.masthead-note {
+  margin: 0;
+  color: #756d60;
+  font: 10px var(--mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.game-panel {
+  overflow: hidden;
+  border: 1px solid #55432a;
+  border-radius: 8px;
+  background: #171511;
+  box-shadow: 0 18px 70px #0008, 0 0 0 5px #171511, 0 0 0 6px #352a1c;
+}
+
+.instrument-bar, .instrument-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 43px;
+  padding: 0 18px;
+  background: linear-gradient(90deg, #211d16, #191712 55%, #211d16);
+  color: #9c8b6d;
+  font: 9px var(--mono);
+  letter-spacing: .12em;
+}
+.instrument-bar { border-bottom: 1px solid #413522; }
+.instrument-foot {
+  min-height: 35px;
+  border-top: 1px solid #413522;
+  color: #786e5e;
+  font-size: 8px;
+}
+.instrument-label { display: flex; align-items: center; gap: 9px; }
+.bar-divider { color: #554936; }
+.status-light, .foot-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #71634b;
+}
+.status-light { box-shadow: 0 0 8px #9b7a3d55; }
+.is-running .status-light { background: #f29a42; box-shadow: 0 0 10px #f29a42; }
+.is-paused .status-light { background: #d3b369; }
+.pause-button {
+  padding: 5px 9px;
+  border: 1px solid #57452b;
+  border-radius: 4px;
+  background: transparent;
+  color: #c6ad7c;
+  cursor: pointer;
+  font: 9px var(--mono);
+  letter-spacing: .08em;
+}
+.pause-button:hover { border-color: #b78a4c; color: #f3d9a3; }
+.pause-button span { margin-left: 5px; }
+
+.canvas-wrap {
+  position: relative;
+  height: clamp(390px, 65vh, 650px);
+  min-height: 360px;
+  background: #100f0c;
+}
+canvas { display: block; width: 100%; height: 100%; }
+
+.game-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: linear-gradient(90deg, rgba(12, 11, 9, .78), rgba(12, 11, 9, .42) 65%, rgba(12, 11, 9, .25));
+}
+.game-overlay[hidden] { display: none; }
+.overlay-card {
+  width: min(410px, 100%);
+  margin-right: auto;
+  padding: 28px clamp(8px, 4vw, 44px);
+}
+.overlay-card .eyebrow { margin-bottom: 16px; }
+.overlay-card h2 {
+  margin: 0 0 12px;
+  color: #f0e5cf;
+  font: 600 clamp(36px, 6vw, 56px)/.98 "Playfair Display", Georgia, serif;
+  letter-spacing: -.025em;
+}
+.overlay-card h2 span { color: #d58e43; }
+.overlay-copy {
+  max-width: 330px;
+  margin: 16px 0 22px;
+  color: #b0a590;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.start-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+  min-height: 43px;
+  padding: 0 17px;
+  border: 1px solid #b17a3d;
+  border-radius: 3px;
+  background: linear-gradient(110deg, #a45b28, #c17b38);
+  box-shadow: inset 0 1px #e3a56055, 0 5px 20px #0005;
+  color: #fff0d9;
+  cursor: pointer;
+  font: 11px var(--mono);
+  letter-spacing: .04em;
+}
+.start-button:hover { background: linear-gradient(110deg, #b66930, #d28d45); }
+.start-button:focus-visible, .pause-button:focus-visible, .touch-controls button:focus-visible { outline: 2px solid #ffc377; outline-offset: 3px; }
+.key-hint {
+  margin: 22px 0 0;
+  color: #827765;
+  font: 9px/2.2 var(--mono);
+  letter-spacing: .04em;
+}
+kbd {
+  display: inline-block;
+  min-width: 17px;
+  margin: 0 1px;
+  padding: 1px 3px;
+  border: 1px solid #51432f;
+  border-radius: 3px;
+  color: #b8a47f;
+  font: 9px var(--mono);
+  text-align: center;
+}
+.key-hint span { color: #635b4d; }
+
+.touch-controls {
+  display: none;
+  grid-template-columns: repeat(3, 48px);
+  grid-template-rows: repeat(2, 44px);
+  justify-content: center;
+  gap: 5px;
+  margin: 24px auto 0;
+}
+.touch-controls button {
+  border: 1px solid #5b472b;
+  border-radius: 5px;
+  background: #211b13;
+  color: #d4ae70;
+  font-size: 20px;
+  touch-action: none;
+}
+.touch-controls button:first-child { grid-column: 2; }
+.touch-controls button:nth-child(2) { grid-column: 1; grid-row: 2; }
+.touch-controls button:nth-child(3) { grid-column: 2; grid-row: 2; }
+.touch-controls button:nth-child(4) { grid-column: 3; grid-row: 2; }
+
+.page-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 20px;
+  color: #665e50;
+  font: 9px var(--mono);
+  letter-spacing: .1em;
+}
+.accent-text { color: #c28a48; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@media (hover: none), (max-width: 700px) {
+  .touch-controls { display: grid; }
+}
+@media (max-width: 600px) {
+  .game-shell { width: calc(100% - 28px); padding-top: 23px; }
+  .masthead { margin-bottom: 17px; }
+  .brand { gap: 10px; }
+  .brand-mark { width: 38px; height: 38px; }
+  .masthead-note { display: none; }
+  .canvas-wrap { height: min(62vh, 560px); min-height: 390px; }
+  .instrument-bar { padding: 0 12px; }
+  .instrument-label { gap: 6px; font-size: 8px; }
+  .instrument-foot { padding: 0 10px; font-size: 7px; letter-spacing: .04em; }
+  .overlay-card { padding: 24px 4px; }
+  .overlay-card h2 { font-size: 42px; }
+  .overlay-copy { font-size: 12px; }
+  .page-footer { font-size: 8px; letter-spacing: .045em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
