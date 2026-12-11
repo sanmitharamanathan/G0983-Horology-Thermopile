@@ -1,6 +1,6 @@
 # G0983: Horology Thermopile
 
-A self-contained, pocketwatch-inspired arcade game built with vanilla HTML, CSS, and JavaScript. Gather ten glowing embers in 75 seconds while steering clear of the coldwork gears. Three collisions or an empty timer ends the expedition.
+A self-contained, pocketwatch-inspired arcade game built with vanilla HTML, CSS, and JavaScript. Choose a chamber, gather its required glowing embers, and steer clear of the coldwork gears. Three collisions or an empty timer ends the expedition.
 
 ## Run locally
 
@@ -16,6 +16,14 @@ You can also serve the folder with any static HTTP server. The game has no build
 - **Pause or resume:** Escape or P, or use the Pause button.
 - **Restart:** R, or use the on-screen button after a round.
 - **Touch:** hold the directional buttons below the game.
+
+## Main menu
+
+- **Play Game** starts the Brassworks expedition by default, or your last selected chamber.
+- **Level Selection** opens the Conservatory, Brassworks, and Deep Freeze chambers.
+- **How to Play** opens the field manual.
+- **Settings** toggles reduced motion and high-contrast visuals.
+- Credits are displayed on the main menu.
 
 ## Project files
 

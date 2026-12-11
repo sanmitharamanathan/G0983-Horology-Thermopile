@@ -33,13 +33,97 @@
             Your browser does not support HTML Canvas.
           </canvas>
           <div class="game-overlay" id="gameOverlay">
-            <div class="overlay-card">
+            <section class="view-screen menu-screen" id="homeScreen" aria-labelledby="menuTitle">
+              <div class="menu-main">
+                <p class="eyebrow menu-eyebrow"><span class="eyebrow-rule"></span> THE BRASSWORKS OBSERVATORY PRESENTS</p>
+                <h2 class="menu-title" id="menuTitle"><span class="serial-number">G0983</span><br>Horology<br><span>Thermopile</span></h2>
+                <p class="menu-intro">A little warmth against the long, cold dark.<br>Wind the mechanism. Keep the flame alive.</p>
+                <nav class="menu-actions" aria-label="Main menu">
+                  <button class="menu-button menu-button-primary" type="button" data-action="play">
+                    <span class="menu-button-index">01</span><span class="menu-button-copy"><strong>Play Game</strong><small>Enter the thermal chamber</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
+                  </button>
+                  <button class="menu-button" type="button" data-action="levels">
+                    <span class="menu-button-index">02</span><span class="menu-button-copy"><strong>Level Selection</strong><small>Choose your expedition</small></span><span class="menu-arrow" aria-hidden="true">→</span>
+                  </button>
+                  <button class="menu-button" type="button" data-action="howto">
+                    <span class="menu-button-index">03</span><span class="menu-button-copy"><strong>How to Play</strong><small>Read the field manual</small></span><span class="menu-arrow" aria-hidden="true">→</span>
+                  </button>
+                  <button class="menu-button" type="button" data-action="settings">
+                    <span class="menu-button-index">04</span><span class="menu-button-copy"><strong>Settings</strong><small>Set your instruments</small></span><span class="menu-arrow" aria-hidden="true">→</span>
+                  </button>
+                </nav>
+              </div>
+              <aside class="credits-panel" aria-labelledby="creditsTitle">
+                <div class="mini-watch" aria-hidden="true"><span class="mini-watch-hand"></span><span class="mini-watch-center"></span></div>
+                <p class="eyebrow">INSTRUMENT RECORD</p>
+                <h3 id="creditsTitle">Credits</h3>
+                <p class="credits-copy">An original clockwork arcade game about heat, time, and holding on.</p>
+                <dl class="credits-list">
+                  <div><dt>DESIGN</dt><dd>The Brassworks Observatory</dd></div>
+                  <div><dt>ENGINE</dt><dd>HTML5 Canvas &amp; JavaScript</dd></div>
+                  <div><dt>EDITION</dt><dd>Field instrument No. 0983</dd></div>
+                </dl>
+                <span class="credits-seal">EST. 1883 <span aria-hidden="true">·</span> KEEP THE FLAME</span>
+              </aside>
+            </section>
+
+            <section class="view-screen submenu-screen" id="levelsScreen" aria-labelledby="levelsTitle" hidden>
+              <button class="back-button" type="button" data-action="home"><span aria-hidden="true">←</span> MAIN MENU</button>
+              <p class="eyebrow">SELECT AN EXPEDITION</p>
+              <h2 class="screen-title" id="levelsTitle">Choose your <span>temperature.</span></h2>
+              <p class="screen-intro">Every chamber has its own rhythm. Select a level to wind the mechanism.</p>
+              <div class="level-grid">
+                <button class="level-card" type="button" data-level="0">
+                  <span class="level-index">I <span>· GENTLE</span></span><strong>The Conservatory</strong>
+                  <span class="level-description">A forgiving first encounter. Room to find your footing.</span>
+                  <span class="level-stats"><span>06 EMBERS</span><span>90 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
+                </button>
+                <button class="level-card level-card-featured" type="button" data-level="1">
+                  <span class="level-index">II <span>· BALANCED</span></span><strong>The Brassworks</strong>
+                  <span class="level-description">The observatory's standard calibration. A fair test of nerve.</span>
+                  <span class="level-stats"><span>10 EMBERS</span><span>75 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
+                </button>
+                <button class="level-card" type="button" data-level="2">
+                  <span class="level-index">III <span>· SEVERE</span></span><strong>The Deep Freeze</strong>
+                  <span class="level-description">A hostile chamber. Quick gears, precious little time.</span>
+                  <span class="level-stats"><span>14 EMBERS</span><span>65 SECONDS</span></span><span class="level-enter">BEGIN EXPEDITION <span aria-hidden="true">↗</span></span>
+                </button>
+              </div>
+            </section>
+
+            <section class="view-screen submenu-screen manual-screen" id="howtoScreen" aria-labelledby="howtoTitle" hidden>
+              <button class="back-button" type="button" data-action="home"><span aria-hidden="true">←</span> MAIN MENU</button>
+              <p class="eyebrow">FIELD MANUAL / 01</p>
+              <h2 class="screen-title" id="howtoTitle">Keep the <span>flame alive.</span></h2>
+              <p class="screen-intro">The thermopile is cold. Gather enough living embers before time runs out.</p>
+              <div class="manual-grid">
+                <article class="manual-item"><span class="manual-icon ember-icon" aria-hidden="true">✦</span><div><h3>Gather the heat</h3><p>Guide the brass spark into glowing orange embers. Each one charges the thermopile.</p></div></article>
+                <article class="manual-item"><span class="manual-icon gear-icon" aria-hidden="true">⚙</span><div><h3>Avoid the coldwork</h3><p>Blue-steel gears hunt you through the chamber. Three collisions end the expedition.</p></div></article>
+                <article class="manual-item"><span class="manual-icon clock-icon" aria-hidden="true">◷</span><div><h3>Mind the clock</h3><p>Collect the required embers before the countdown reaches zero to restore the flame.</p></div></article>
+              </div>
+              <div class="control-strip"><span>MOVE <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span class="muted-word">OR</span> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span><span>PAUSE <kbd>ESC</kbd> <span class="muted-word">·</span> RESTART <kbd>R</kbd></span></div>
+              <button class="start-button manual-play" type="button" data-action="play">Understood — play <span aria-hidden="true">↗</span></button>
+            </section>
+
+            <section class="view-screen submenu-screen settings-screen" id="settingsScreen" aria-labelledby="settingsTitle" hidden>
+              <button class="back-button" type="button" data-action="home"><span aria-hidden="true">←</span> MAIN MENU</button>
+              <p class="eyebrow">INSTRUMENT CALIBRATION</p>
+              <h2 class="screen-title" id="settingsTitle">Set your <span>instruments.</span></h2>
+              <p class="screen-intro">Adjust the presentation to suit your expedition.</p>
+              <div class="settings-list">
+                <div class="setting-row"><div><h3>Reduced motion</h3><p>Keep the gears still and soften interface transitions.</p></div><button class="setting-toggle" id="reducedMotionToggle" type="button" aria-pressed="false"><span></span><strong>OFF</strong></button></div>
+                <div class="setting-row"><div><h3>High contrast</h3><p>Brighten instrument markings and interface borders.</p></div><button class="setting-toggle" id="highContrastToggle" type="button" aria-pressed="false"><span></span><strong>OFF</strong></button></div>
+              </div>
+            </section>
+
+            <section class="view-screen overlay-card game-screen" id="gameScreen" aria-labelledby="overlayTitle" hidden>
               <p class="eyebrow" id="overlayEyebrow">A THERMAL EXPEDITION</p>
               <h2 id="overlayTitle">Wind the<br><span>thermopile.</span></h2>
-              <p class="overlay-copy" id="overlayCopy">Collect 10 living embers before the chamber freezes. Keep clear of the coldwork gears — three strikes and the mechanism stops.</p>
+              <p class="overlay-copy" id="overlayCopy">Collect living embers before the chamber freezes. Keep clear of the coldwork gears — three strikes and the mechanism stops.</p>
               <button class="start-button" id="primaryAction" type="button">Start expedition <span aria-hidden="true">↗</span></button>
               <p class="key-hint" id="keyHint">MOVE <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>or</span> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><br>PAUSE <kbd>ESC</kbd> <span>·</span> RESTART <kbd>R</kbd></p>
-            </div>
+              <button class="return-menu-button" id="returnMenuButton" type="button">Return to main menu</button>
+            </section>
           </div>
         </div>
         <div class="instrument-foot">
@@ -57,7 +141,7 @@
 
       <footer class="page-footer">
         <span>KEEP THE FLAME ALIVE.</span>
-        <span>COLLECT <span class="accent-text">10 EMBERS</span> <span class="bar-divider">·</span> AVOID THE COLD</span>
+        <span>COLLECT <span class="accent-text">THE EMBERS</span> <span class="bar-divider">·</span> AVOID THE COLD</span>
       </footer>
       <p class="sr-only" id="announcements" aria-live="polite"></p>
     </main>

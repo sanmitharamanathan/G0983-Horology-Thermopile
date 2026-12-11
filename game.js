@@ -5,16 +5,24 @@
   const ctx = canvas.getContext("2d");
   const wrap = document.querySelector(".canvas-wrap");
   const overlay = document.querySelector("#gameOverlay");
+  const screens = [...document.querySelectorAll(".view-screen")];
+  const homeScreen = document.querySelector("#homeScreen");
   const overlayEyebrow = document.querySelector("#overlayEyebrow");
   const overlayTitle = document.querySelector("#overlayTitle");
   const overlayCopy = document.querySelector("#overlayCopy");
   const primaryAction = document.querySelector("#primaryAction");
+  const returnMenuButton = document.querySelector("#returnMenuButton");
   const pauseButton = document.querySelector("#pauseButton");
   const statusText = document.querySelector("#statusText");
   const announcements = document.querySelector("#announcements");
+  const reducedMotionToggle = document.querySelector("#reducedMotionToggle");
+  const highContrastToggle = document.querySelector("#highContrastToggle");
 
-  const TARGET_EMBERS = 10;
-  const ROUND_SECONDS = 75;
+  const LEVELS = [
+    { roman: "I", name: "The Conservatory", target: 6, duration: 90, hazardInterval: 3.7, maxHazardSpeed: 68, maxHazards: 2 },
+    { roman: "II", name: "The Brassworks", target: 10, duration: 75, hazardInterval: 2.9, maxHazardSpeed: 82, maxHazards: 4 },
+    { roman: "III", name: "The Deep Freeze", target: 14, duration: 65, hazardInterval: 2.15, maxHazardSpeed: 98, maxHazards: 5 },
+  ];
   const keys = new Set();
   const heldPointers = new Map();
   const gears = Array.from({ length: 7 }, (_, index) => ({
@@ -29,11 +37,18 @@
     size: 0.5 + (index % 3) * 0.45,
     phase: index * 1.7,
   }));
+  const ambientEmbers = Array.from({ length: 12 }, (_, index) => ({
+    x: (index * 173 + 37) % 1000,
+    y: (index * 229 + 53) % 1000,
+    phase: index * 2.23,
+    size: 1.2 + (index % 3) * 0.55,
+  }));
 
   let width = 0;
   let height = 0;
   let dpr = 1;
-  let state = "ready";
+  let state = "menu";
+  let activeLevelIndex = 1;
   let player = { x: 0, y: 0, radius: 11, speed: 220, invulnerable: 0 };
   let embers = [];
   let hazards = [];
@@ -44,11 +59,38 @@
   let hazardClock = 0;
   let lastFrame = 0;
   let gameTime = 0;
+  let ambientTime = 0;
   let lastAnnouncedCount = 0;
-  let overlayAction = "start";
+  let overlayAction = "resume";
+  let reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  let highContrast = false;
 
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const rand = (min, max) => min + Math.random() * (max - min);
+  const currentLevel = () => LEVELS[activeLevelIndex];
+
+  function showScreen(screenId) {
+    screens.forEach((screen) => { screen.hidden = screen.id !== screenId; });
+  }
+
+  function returnToMenu() {
+    state = "menu";
+    overlay.hidden = false;
+    pauseButton.hidden = true;
+    keys.clear();
+    heldPointers.clear();
+    showScreen("homeScreen");
+    document.querySelector(".game-panel").className = "game-panel";
+    statusText.textContent = "STANDBY";
+    announcements.textContent = "Main menu.";
+    draw();
+  }
+
+  function applySetting(toggle, enabled, className) {
+    toggle.setAttribute("aria-pressed", String(enabled));
+    toggle.querySelector("strong").textContent = enabled ? "ON" : "OFF";
+    document.body.classList.toggle(className, enabled);
+  }
 
   function resize() {
     const rect = wrap.getBoundingClientRect();
@@ -79,6 +121,7 @@
   }
 
   function beginGame() {
+    const level = currentLevel();
     state = "running";
     player = { x: width / 2, y: height / 2, radius: 11, speed: 220, invulnerable: 0 };
     embers = [];
@@ -87,7 +130,7 @@
     health = 3;
     elapsed = 0;
     emberClock = 0.4;
-    hazardClock = 2.2;
+    hazardClock = Math.max(1.5, level.hazardInterval - 0.5);
     lastAnnouncedCount = 0;
     gameTime = 0;
     keys.clear();
@@ -95,14 +138,15 @@
     overlay.hidden = true;
     pauseButton.hidden = false;
     document.querySelector(".game-panel").className = "game-panel is-running";
-    statusText.textContent = "CHAMBER ACTIVE";
-    announcements.textContent = "Expedition started. Collect ten embers before time runs out.";
+    statusText.textContent = `LEVEL ${level.roman}`;
+    announcements.textContent = `${level.name} expedition started. Collect ${level.target} embers before time runs out.`;
     draw();
   }
 
   function showOverlay(nextState) {
     state = nextState;
     overlay.hidden = false;
+    showScreen("gameScreen");
     pauseButton.hidden = nextState !== "paused";
     keys.clear();
     heldPointers.clear();
@@ -118,7 +162,7 @@
     } else if (nextState === "won") {
       overlayEyebrow.textContent = "THERMAL BALANCE RESTORED";
       overlayTitle.innerHTML = "Flame<br><span>secured.</span>";
-      overlayCopy.textContent = `All ${TARGET_EMBERS} embers gathered with ${health} ${health === 1 ? "heart" : "hearts"} remaining. The Horology Thermopile is running again.`;
+      overlayCopy.textContent = `All ${currentLevel().target} embers gathered with ${health} ${health === 1 ? "heart" : "hearts"} remaining. The Horology Thermopile is running again.`;
       primaryAction.innerHTML = 'Play again <span aria-hidden="true">↻</span>';
       overlayAction = "restart";
       statusText.textContent = "CYCLE COMPLETE";
@@ -126,9 +170,9 @@
     } else {
       overlayEyebrow.textContent = "THE CHAMBER HAS FROZEN";
       overlayTitle.innerHTML = "Flame<br><span>extinguished.</span>";
-      overlayCopy.textContent = collected === TARGET_EMBERS
+      overlayCopy.textContent = collected === currentLevel().target
         ? "The clock ran out before the chamber could be stabilized. Wind the mechanism and try again."
-        : `You gathered ${collected} of ${TARGET_EMBERS} embers. Wind the mechanism and give it another go.`;
+        : `You gathered ${collected} of ${currentLevel().target} embers. Wind the mechanism and give it another go.`;
       primaryAction.innerHTML = 'Try again <span aria-hidden="true">↻</span>';
       overlayAction = "restart";
       statusText.textContent = "CYCLE ENDED";
@@ -144,7 +188,7 @@
       overlay.hidden = true;
       pauseButton.hidden = false;
       document.querySelector(".game-panel").className = "game-panel is-running";
-      statusText.textContent = "CHAMBER ACTIVE";
+      statusText.textContent = `LEVEL ${currentLevel().roman}`;
       announcements.textContent = "Game resumed.";
     }
   }
@@ -170,7 +214,7 @@
       y = y < height / 2 ? height - inset : 70;
     }
     const angle = Math.atan2(player.y - y, player.x - x);
-    const speed = rand(48, 74);
+    const speed = rand(48, currentLevel().maxHazardSpeed);
     hazards.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, radius: rand(13, 17), phase: rand(0, 6) });
   }
 
@@ -178,8 +222,8 @@
     if (state !== "running") return;
     elapsed += dt;
     gameTime += dt;
-    if (elapsed >= ROUND_SECONDS) {
-      elapsed = ROUND_SECONDS;
+    if (elapsed >= currentLevel().duration) {
+      elapsed = currentLevel().duration;
       showOverlay("lost");
       return;
     }
@@ -202,9 +246,9 @@
       spawnEmber();
       emberClock = rand(1.05, 1.55);
     }
-    if (hazardClock <= 0 && hazards.length < 4) {
+    if (hazardClock <= 0 && hazards.length < currentLevel().maxHazards) {
       spawnHazard();
-      hazardClock = Math.max(1.55, rand(2.4, 3.5) - collected * 0.08);
+      hazardClock = Math.max(1.3, rand(currentLevel().hazardInterval - 0.45, currentLevel().hazardInterval + 0.45) - collected * 0.05);
     }
 
     embers.forEach((ember) => { ember.life += dt; });
@@ -216,7 +260,11 @@
       hazard.vx += Math.cos(angle) * 10 * dt;
       hazard.vy += Math.sin(angle) * 10 * dt;
       const speed = Math.hypot(hazard.vx, hazard.vy);
-      if (speed > 82) { hazard.vx *= 82 / speed; hazard.vy *= 82 / speed; }
+      if (speed > currentLevel().maxHazardSpeed + 8) {
+        const speedLimit = currentLevel().maxHazardSpeed + 8;
+        hazard.vx *= speedLimit / speed;
+        hazard.vy *= speedLimit / speed;
+      }
     });
 
     for (let index = embers.length - 1; index >= 0; index--) {
@@ -226,9 +274,9 @@
         collected++;
         if (collected !== lastAnnouncedCount) {
           lastAnnouncedCount = collected;
-          announcements.textContent = `${collected} of ${TARGET_EMBERS} embers collected. ${health} lives remaining.`;
+          announcements.textContent = `${collected} of ${currentLevel().target} embers collected. ${health} lives remaining.`;
         }
-        if (collected >= TARGET_EMBERS) { showOverlay("won"); return; }
+        if (collected >= currentLevel().target) { showOverlay("won"); return; }
       }
     }
 
@@ -286,6 +334,7 @@
   }
 
   function drawBackground() {
+    const gearTime = reducedMotion ? 0 : (state === "running" ? gameTime : ambientTime);
     const gradient = ctx.createRadialGradient(width * 0.51, height * 0.52, 4, width * 0.51, height * 0.52, Math.max(width, height) * 0.76);
     gradient.addColorStop(0, "#21190f");
     gradient.addColorStop(0.52, "#15130f");
@@ -298,11 +347,30 @@
     particles.forEach((particle) => {
       const x = particle.x / 1000 * width;
       const y = particle.y / 700 * height;
-      const alpha = 0.2 + (Math.sin(gameTime * 1.2 + particle.phase) + 1) * 0.18;
+      const alpha = 0.2 + (Math.sin(ambientTime * 1.2 + particle.phase) + 1) * 0.18;
       ctx.fillStyle = `rgba(218, 164, 87, ${alpha})`;
       ctx.fillRect(x, y, particle.size, particle.size);
     });
     ctx.restore();
+
+    ambientEmbers.forEach((ember) => {
+      const x = ember.x / 1000 * width + Math.sin(ambientTime * 0.45 + ember.phase) * 12;
+      const y = (ember.y / 1000 * height - ambientTime * (5 + ember.size) + height * 2) % height;
+      const flicker = 0.55 + (Math.sin(ambientTime * 2.3 + ember.phase) + 1) * 0.2;
+      const radius = 9 + ember.size * 5;
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      glow.addColorStop(0, `rgba(255, 178, 83, ${flicker * 0.55})`);
+      glow.addColorStop(0.25, `rgba(229, 111, 42, ${flicker * 0.22})`);
+      glow.addColorStop(1, "rgba(229, 111, 42, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 204, 121, ${flicker})`;
+      ctx.beginPath();
+      ctx.arc(x, y, ember.size, 0, Math.PI * 2);
+      ctx.fill();
+    });
 
     const dialRadius = Math.min(width, height) * 0.39;
     const centerX = width * 0.5;
@@ -333,10 +401,10 @@
     ctx.save();
     ctx.globalAlpha = 0.76;
     gears.forEach((gear, index) => {
-      const angle = gear.angle + gameTime * gear.speed;
+      const angle = gear.angle + gearTime * gear.speed;
       const x = centerX + Math.cos(angle) * gear.orbit;
       const y = centerY + Math.sin(angle) * gear.orbit;
-      drawGear(x, y, gear.radius, -gameTime * gear.speed * 0.6, 8 + (index % 3) * 2);
+      drawGear(x, y, gear.radius, -gearTime * gear.speed * 0.6, 8 + (index % 3) * 2);
     });
     ctx.restore();
 
@@ -350,7 +418,8 @@
   }
 
   function drawEmber(ember) {
-    const pulse = 1 + Math.sin(gameTime * 5 + ember.phase) * 0.16;
+    const motionTime = reducedMotion ? 0 : gameTime;
+    const pulse = 1 + Math.sin(motionTime * 5 + ember.phase) * 0.16;
     const radius = 7 * pulse;
     const glow = ctx.createRadialGradient(ember.x, ember.y, 1, ember.x, ember.y, 23 * pulse);
     glow.addColorStop(0, "rgba(255, 186, 83, .95)");
@@ -362,7 +431,7 @@
     ctx.fill();
     ctx.save();
     ctx.translate(ember.x, ember.y);
-    ctx.rotate(gameTime * 1.4 + ember.phase);
+    ctx.rotate(motionTime * 1.4 + ember.phase);
     ctx.fillStyle = "#ffc16b";
     ctx.strokeStyle = "#ffe1a0";
     ctx.lineWidth = 1;
@@ -387,7 +456,8 @@
     ctx.fill();
     ctx.save();
     ctx.translate(hazard.x, hazard.y);
-    drawGear(0, 0, hazard.radius + Math.sin(hazard.phase) * 1.2, hazard.phase, 9);
+    const rotation = reducedMotion ? 0 : hazard.phase;
+    drawGear(0, 0, hazard.radius + (reducedMotion ? 0 : Math.sin(hazard.phase) * 1.2), rotation, 9);
     ctx.beginPath();
     ctx.arc(0, 0, 3, 0, Math.PI * 2);
     ctx.fillStyle = "#8ab3b5";
@@ -408,7 +478,7 @@
     ctx.fill();
     ctx.save();
     ctx.translate(player.x, player.y);
-    ctx.rotate(gameTime * 1.1);
+    ctx.rotate(reducedMotion ? 0 : gameTime * 1.1);
     ctx.fillStyle = "#a5793e";
     ctx.strokeStyle = "#f4c77c";
     ctx.lineWidth = 1.4;
@@ -452,7 +522,7 @@
     roundedRect(barX, 23, barWidth, 11, 3);
     ctx.fill();
     if (collected > 0) {
-      const fillWidth = barWidth * collected / TARGET_EMBERS;
+      const fillWidth = barWidth * collected / currentLevel().target;
       const barGradient = ctx.createLinearGradient(barX, 0, barX + barWidth, 0);
       barGradient.addColorStop(0, "#c36d2e");
       barGradient.addColorStop(1, "#f5b755");
@@ -462,9 +532,9 @@
       ctx.shadowBlur = 0;
     }
     ctx.fillStyle = "#efc17d";
-    ctx.fillText(`${String(collected).padStart(2, "0")} / ${TARGET_EMBERS}`, barX + barWidth + (compactHud ? 6 : 9), 30);
+    ctx.fillText(`${String(collected).padStart(2, "0")} / ${currentLevel().target}`, barX + barWidth + (compactHud ? 6 : 9), 30);
 
-    const timeLabel = `${String(Math.ceil(ROUND_SECONDS - elapsed)).padStart(2, "0")}s`;
+    const timeLabel = `${String(Math.ceil(currentLevel().duration - elapsed)).padStart(2, "0")}s`;
     ctx.textAlign = "right";
     ctx.fillStyle = "#c1ad88";
     ctx.fillText(timeLabel, width - padding - 52, 30);
@@ -489,15 +559,18 @@
     if (!width || !height) return;
     ctx.clearRect(0, 0, width, height);
     drawBackground();
-    embers.forEach(drawEmber);
-    hazards.forEach(drawHazard);
-    drawPlayer();
-    drawHud();
+    if (state !== "menu") {
+      embers.forEach(drawEmber);
+      hazards.forEach(drawHazard);
+      drawPlayer();
+      drawHud();
+    }
   }
 
   function frame(timestamp) {
     const dt = lastFrame ? Math.min((timestamp - lastFrame) / 1000, 0.05) : 0;
     lastFrame = timestamp;
+    if (!reducedMotion) ambientTime += dt;
     update(dt);
     draw();
     requestAnimationFrame(frame);
@@ -514,11 +587,12 @@
       event.preventDefault();
       keys.add(direction);
     }
+    if (event.key === "Escape" && state === "menu" && homeScreen.hidden) returnToMenu();
     if (event.key === "Escape" || event.key.toLowerCase() === "p") {
       if (state === "running" || state === "paused") togglePause();
     }
-    if (event.key.toLowerCase() === "r" && state !== "ready") beginGame();
-    if (event.key === "Enter" && (state === "ready" || state === "paused" || state === "won" || state === "lost")) {
+    if (event.key.toLowerCase() === "r" && state !== "menu") beginGame();
+    if (event.key === "Enter" && (state === "paused" || state === "won" || state === "lost")) {
       if (state === "paused") togglePause();
       else beginGame();
     }
@@ -533,7 +607,35 @@
     if (overlayAction === "resume") togglePause();
     else beginGame();
   });
+  returnMenuButton.addEventListener("click", returnToMenu);
   pauseButton.addEventListener("click", togglePause);
+
+  document.querySelectorAll("[data-action]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const action = button.dataset.action;
+      if (action === "play") beginGame();
+      else if (action === "levels") showScreen("levelsScreen");
+      else if (action === "howto") showScreen("howtoScreen");
+      else if (action === "settings") showScreen("settingsScreen");
+      else if (action === "home") returnToMenu();
+    });
+  });
+  document.querySelectorAll("[data-level]").forEach((button) => {
+    button.addEventListener("click", () => {
+      activeLevelIndex = Number(button.dataset.level);
+      beginGame();
+    });
+  });
+  reducedMotionToggle.addEventListener("click", () => {
+    reducedMotion = !reducedMotion;
+    applySetting(reducedMotionToggle, reducedMotion, "reduce-motion");
+  });
+  highContrastToggle.addEventListener("click", () => {
+    highContrast = !highContrast;
+    applySetting(highContrastToggle, highContrast, "high-contrast");
+  });
+  applySetting(reducedMotionToggle, reducedMotion, "reduce-motion");
+  applySetting(highContrastToggle, highContrast, "high-contrast");
 
   document.querySelectorAll(".touch-controls button").forEach((button) => {
     const direction = button.dataset.direction;
@@ -556,6 +658,7 @@
 
   if ("ResizeObserver" in window) new ResizeObserver(resize).observe(wrap);
   else window.addEventListener("resize", resize);
+  showScreen("homeScreen");
   resize();
   requestAnimationFrame(frame);
 })();
