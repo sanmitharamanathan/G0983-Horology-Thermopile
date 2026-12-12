@@ -39,7 +39,7 @@
     { roman: "II", name: "Gravity Shift", nodeCount: 3, nodeLayout: [{ x: 0.18, y: 0.52 }, { x: 0.50, y: 0.66 }, { x: 0.82, y: 0.52 }], nodeEnergy: 2, duration: 105, hazardInterval: 4.2, maxHazardSpeed: 68, maxHazards: 2, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true, expandedLayout: true, slippingCoils: true },
     { roman: "III", name: "The Thermal Circuit", nodeCount: 3, nodeLayout: [{ x: 0.19, y: 0.33 }, { x: 0.81, y: 0.33 }, { x: 0.50, y: 0.70 }], nodeEnergy: 2, duration: 95, hazardInterval: 3.2, maxHazardSpeed: 80, maxHazards: 3, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false, thermalCircuit: true },
     { roman: "IV", name: "The Slipping Mainspring", nodeCount: 3, nodeLayout: [{ x: 0.18, y: 0.52 }, { x: 0.50, y: 0.66 }, { x: 0.82, y: 0.52 }], nodeEnergy: 2, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, initialEmbers: 4, maxEmbers: 5, emberBudget: 7, emergencyEnergyStart: 60, emergencyEnergyMax: 100, emergencyEnergyDrain: 1, emergencyEnergyPerEmber: 18, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true, slippingCoils: true, advancedMainspring: true, expandedLayout: true, coilTrackRatios: [0.29, 0.50, 0.71], coilRadius: 17, coilInitialDelay: 5, coilWarningDuration: 2.6, coilSlipDuration: 2.5, coilRestDuration: 2, doorLayout: [{ id: "I", xRatio: 0.2, requirements: { A: 2, B: 1 }, energyCost: 8 }, { id: "II", xRatio: 0.5, requirements: { A: 2, B: 2, C: 1 }, energyCost: 12 }, { id: "III", xRatio: 0.8, requirements: { A: 2, B: 2, C: 2 }, energyCost: 16 }] },
-    { roman: "V", name: "The Final Escapement", nodeCount: 4, nodeLayout: [{ x: 0.18, y: 0.31 }, { x: 0.82, y: 0.31 }, { x: 0.18, y: 0.72 }, { x: 0.82, y: 0.72 }], nodeEnergy: 4, duration: 70, hazardInterval: 2.1, maxHazardSpeed: 98, maxHazards: 5, initialEmbers: 6, maxEmbers: 8, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true, slippingCoils: true, advancedMainspring: true, finalEscapement: true, coilTrackRatios: [0.21, 0.40, 0.60, 0.79], coilRadius: 16, coilInitialDelay: 3.8, coilWarningDuration: 2.2, coilSlipDuration: 2.2, coilRestDuration: 1.5, doorLayout: [{ id: "I", xRatio: 0.17, requirements: { A: 4, B: 2 }, energyCost: 0 }, { id: "II", xRatio: 0.50, requirements: { A: 4, B: 4, C: 3 }, energyCost: 0 }, { id: "III", xRatio: 0.83, requirements: { A: 4, B: 4, C: 4, D: 4 }, energyCost: 0 }] },
+    { roman: "V", name: "The Final Escapement", nodeCount: 4, nodeLayout: [{ x: 0.18, y: 0.31 }, { x: 0.82, y: 0.31 }, { x: 0.18, y: 0.72 }, { x: 0.82, y: 0.72 }], nodeEnergy: 4, duration: 70, hazardInterval: 2.1, maxHazardSpeed: 98, maxHazards: 5, initialEmbers: 6, maxEmbers: 8, emberBudget: 24, emergencyEnergyStart: 60, emergencyEnergyMax: 100, emergencyEnergyDrain: 0.9, emergencyEnergyPerEmber: 10, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true, slippingCoils: true, advancedMainspring: true, thermalCircuit: true, finalEscapement: true, masterEscapementEnergyCost: 12, coilTrackRatios: [0.21, 0.40, 0.60, 0.79], coilRadius: 16, coilInitialDelay: 3.8, coilWarningDuration: 2.2, coilSlipDuration: 2.2, coilRestDuration: 1.5, doorLayout: [{ id: "I", xRatio: 0.17, requirements: { A: 4, B: 2 }, energyCost: 6 }, { id: "II", xRatio: 0.50, requirements: { A: 4, B: 4, C: 3 }, energyCost: 10 }, { id: "III", xRatio: 0.83, requirements: { A: 4, B: 4, C: 4, D: 4 }, energyCost: 14 }] },
   ];
   const HEAT_CAPACITY = 4;
   const GRAVITY_ACTIONS_PER_TURN = 5;
@@ -55,6 +55,9 @@
   const DOOR_OPEN_ANIMATION_DURATION = 1.1;
   const DOOR_OPEN_RESERVE_BUFFER = 0.1;
   const THERMAL_NODE_SEQUENCE = ["A", "B", "C"];
+  const FINAL_ESCAPEMENT_NODE_SEQUENCE = ["A", "B", "C", "D"];
+  const MASTER_ESCAPEMENT_ACTIVATION_DURATION = 1.6;
+  const MASTER_ESCAPEMENT_RESERVE_BUFFER = 0.1;
   const GRAVITY_DIRECTIONS = [
     { name: "DOWN", x: 0, y: 1 },
     { name: "LEFT", x: -1, y: 0 },
@@ -140,9 +143,42 @@
       breakSegment: 1,
     },
   ];
+  const finalThermalCircuitRoutes = [
+    {
+      from: "A",
+      to: "B",
+      points: [{ x: 0.18, y: 0.31 }, { x: 0.34, y: 0.31 }, { x: 0.50, y: 0.31 }, { x: 0.66, y: 0.31 }, { x: 0.82, y: 0.31 }],
+      junctions: [{ x: 0.34, y: 0.31 }, { x: 0.50, y: 0.31 }, { x: 0.66, y: 0.31 }],
+      blockedAt: { x: 0.50, y: 0.31 },
+      switchId: "A-B",
+    },
+    {
+      from: "B",
+      to: "C",
+      points: [{ x: 0.82, y: 0.31 }, { x: 0.90, y: 0.37 }, { x: 0.90, y: 0.55 }, { x: 0.78, y: 0.66 }, { x: 0.50, y: 0.66 }, { x: 0.30, y: 0.66 }, { x: 0.18, y: 0.72 }],
+      junctions: [{ x: 0.90, y: 0.37 }, { x: 0.90, y: 0.55 }, { x: 0.78, y: 0.66 }, { x: 0.50, y: 0.66 }, { x: 0.30, y: 0.66 }],
+      blockedAt: { x: 0.90, y: 0.47 },
+      switchId: "B-C",
+      damaged: true,
+      breakSegment: 4,
+    },
+    {
+      from: "C",
+      to: "D",
+      points: [{ x: 0.18, y: 0.72 }, { x: 0.34, y: 0.72 }, { x: 0.50, y: 0.72 }, { x: 0.66, y: 0.72 }, { x: 0.82, y: 0.72 }],
+      junctions: [{ x: 0.34, y: 0.72 }, { x: 0.50, y: 0.72 }, { x: 0.66, y: 0.72 }],
+      blockedAt: { x: 0.50, y: 0.72 },
+      switchId: "C-D",
+    },
+  ];
   const thermalCircuitSwitchLayout = [
     { id: "A-B", xRatio: 0.50, yRatio: 0.33, radius: 12, initialDirection: 1, requiredDirection: 1 },
     { id: "B-C", xRatio: 0.74, yRatio: 0.48, radius: 12, initialDirection: -1, requiredDirection: 1 },
+  ];
+  const finalThermalCircuitSwitchLayout = [
+    { id: "A-B", xRatio: 0.50, yRatio: 0.31, radius: 12, initialDirection: 1, requiredDirection: 1 },
+    { id: "B-C", xRatio: 0.90, yRatio: 0.47, radius: 12, initialDirection: -1, requiredDirection: 1 },
+    { id: "C-D", xRatio: 0.50, yRatio: 0.72, radius: 12, initialDirection: -1, requiredDirection: 1 },
   ];
 
   let width = 0;
@@ -216,6 +252,15 @@
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const rand = (min, max) => min + Math.random() * (max - min);
   const currentLevel = () => LEVELS[activeLevelIndex];
+  const activeThermalNodeSequence = () => currentLevel().finalEscapement
+    ? FINAL_ESCAPEMENT_NODE_SEQUENCE
+    : THERMAL_NODE_SEQUENCE;
+  const activeThermalCircuitRoutes = () => currentLevel().finalEscapement
+    ? finalThermalCircuitRoutes
+    : thermalCircuitRoutes;
+  const activeThermalCircuitSwitchLayout = () => currentLevel().finalEscapement
+    ? finalThermalCircuitSwitchLayout
+    : thermalCircuitSwitchLayout;
 
   function updateEmergencyIndicator() {
     const level = currentLevel();
@@ -504,7 +549,7 @@
     circuitSequenceError = 0;
     circuitRequirementReminderShown = false;
     circuitSwitches = currentLevel().thermalCircuit
-      ? thermalCircuitSwitchLayout.map((circuitSwitch) => ({
+      ? activeThermalCircuitSwitchLayout().map((circuitSwitch) => ({
           ...circuitSwitch,
           x: width * circuitSwitch.xRatio,
           y: height * circuitSwitch.yRatio,
@@ -981,7 +1026,7 @@
     if (level.tutorial) {
       announcements.textContent = "The First Spark tutorial started. Collect heat, charge both pallets, and open the auxiliary door.";
     } else if (level.finalEscapement) {
-      announcements.textContent = "Four thermopiles feed the central master escapement. Charge them all, clear the three auxiliary gates in order, then engage the master mechanism.";
+      announcements.textContent = "The 70-second timer and 60% reserve both drain. Collect cooling embers, route heat A→B→C→D, set all three switches to forward flow before activating the pallets in order, then clear the three costly gates and engage the master.";
     } else if (level.doorLayout) {
       announcements.textContent = "Charge the three pallets, then open the brass doors in order. Every fifth move or E interaction turns gravity; follow the indicator and mind the slipping coils.";
     } else if (level.gravityRotation) {
@@ -1029,7 +1074,7 @@
         overlayTitle.innerHTML = "First Spark<br><span>rekindled.</span>";
         overlayCopy.textContent = `Both thermal pallets are charged and the auxiliary door is open. ${completion.nextLevel ? `${completion.nextLevel.name} is now unlocked.` : "Your expedition progress is preserved."}${completion.saved ? "" : " Progress could not be saved in this browser."}`;
         primaryAction.innerHTML = 'Replay The First Spark <span aria-hidden="true">↻</span>';
-      } else if (currentLevel().thermalCircuit) {
+      } else if (currentLevel().thermalCircuit && !currentLevel().finalEscapement) {
         const score = completion.score;
         const progressMessage = completion.nextLevel
           ? completion.nextLevelUnlocked
@@ -1047,7 +1092,10 @@
         const score = completion.score;
         overlayEyebrow.textContent = "LEVEL V COMPLETE";
         overlayTitle.innerHTML = "Final Escapement<br><span>in motion.</span>";
-        overlayCopy.textContent = `All four thermopiles are charged, the three auxiliary gates are clear, and the master escapement is synchronized. Score ${score.total.toLocaleString()}: ${score.timeBonus.toLocaleString()} remaining-time bonus + ${score.healthBonus.toLocaleString()} integrity. All five levels are complete.${completion.saved ? "" : " Progress could not be saved in this browser."}`;
+        const heatLeakText = score.heatLeakPenalty
+          ? ` - ${score.heatLeakPenalty.toLocaleString()} heat leakage`
+          : "";
+        overlayCopy.textContent = `All four thermopiles are charged, the circuit is balanced, the three auxiliary gates are clear, and the master escapement is synchronized. Score ${score.total.toLocaleString()}: ${score.timeBonus.toLocaleString()} remaining-time bonus + ${score.healthBonus.toLocaleString()} integrity${heatLeakText}. All five levels are complete.${completion.saved ? "" : " Progress could not be saved in this browser."}`;
         primaryAction.innerHTML = 'Replay The Final Escapement <span aria-hidden="true">↻</span>';
         overlayAction = "restart";
       } else if (currentLevel().doorLayout) {
@@ -1077,7 +1125,7 @@
       }
       if (!currentLevel().thermalCircuit && !currentLevel().doorLayout) overlayAction = "restart";
       statusText.textContent = "CYCLE COMPLETE";
-      announcements.textContent = currentLevel().thermalCircuit
+      announcements.textContent = currentLevel().thermalCircuit && !currentLevel().finalEscapement
         ? completion.nextLevel
           ? `${currentLevel().name} complete. Score ${completion.score.total}. ${completion.nextLevel.name} is available.`
           : `${currentLevel().name} complete. Score ${completion.score.total}.`
@@ -1186,7 +1234,8 @@
   }
 
   function activateCircuitNode(node) {
-    const expectedId = THERMAL_NODE_SEQUENCE[circuitSequenceProgress];
+    const sequence = activeThermalNodeSequence();
+    const expectedId = sequence[circuitSequenceProgress];
     if (node.id === "A" && (node.activated || circuitSequenceProgress === 0)) {
       const canInject = storedHeat > 0
         && node.energy < currentLevel().nodeEnergy - 0.0001;
@@ -1199,7 +1248,7 @@
       if (!node.activated && expectedId === "A") {
         node.activated = true;
         circuitSequenceProgress++;
-        announcements.textContent = `Pallet A accepted as sequence step 1 of ${THERMAL_NODE_SEQUENCE.length}. Follow the warm junctions.`;
+        announcements.textContent = `Pallet A accepted as sequence step 1 of ${sequence.length}. Follow the warm junctions.`;
       } else {
         announcements.textContent = canInject
           ? "Heat injected at pallet A. It is routing through the connected pathways."
@@ -1209,7 +1258,7 @@
       return true;
     }
 
-    if (circuitSequenceProgress >= THERMAL_NODE_SEQUENCE.length) {
+    if (circuitSequenceProgress >= sequence.length) {
       announcements.textContent = "The node sequence is complete. Feed additional heat through pallet A.";
       return false;
     }
@@ -1223,7 +1272,7 @@
     node.flash = 0.9;
     node.pulse = 1;
     circuitSequenceProgress++;
-    announcements.textContent = `Pallet ${node.id} accepted as sequence step ${circuitSequenceProgress} of ${THERMAL_NODE_SEQUENCE.length}.`;
+    announcements.textContent = `Pallet ${node.id} accepted as sequence step ${circuitSequenceProgress} of ${sequence.length}.`;
     updateAuxiliaryDoor();
     return true;
   }
@@ -1237,13 +1286,14 @@
   }
 
   function circuitSequenceComplete() {
-    return circuitSequenceProgress === THERMAL_NODE_SEQUENCE.length
-      && nodes.length === THERMAL_NODE_SEQUENCE.length
+    const sequence = activeThermalNodeSequence();
+    return circuitSequenceProgress === sequence.length
+      && nodes.length === sequence.length
       && nodes.every((node) => node.activated);
   }
 
   function circuitSwitchFlowLabel(circuitSwitch) {
-    const route = thermalCircuitRoutes.find((candidate) => candidate.switchId === circuitSwitch.id);
+    const route = activeThermalCircuitRoutes().find((candidate) => candidate.switchId === circuitSwitch.id);
     if (!route) return "DISCONNECTED";
     const source = circuitSwitch.direction > 0 ? route.from : route.to;
     const destination = circuitSwitch.direction > 0 ? route.to : route.from;
@@ -1253,7 +1303,7 @@
   function circuitOutstandingRequirements() {
     const requirements = [];
     if (!circuitSequenceComplete()) {
-      requirements.push("activate all three pallets in the correct order");
+      requirements.push(`activate all ${activeThermalNodeSequence().length} pallets in the correct order`);
     }
     const closedSwitches = circuitSwitches.filter((circuitSwitch) => !circuitSwitch.active);
     if (closedSwitches.length) {
@@ -1269,6 +1319,18 @@
       requirements.push(`aim ${misalignedSwitches.map((circuitSwitch, index) => `${circuitSwitch.id} toward ${desiredFlow[index]}`).join(" and ")}`);
     }
     return requirements;
+  }
+
+  function finalEscapementRequirementsMet() {
+    return currentLevel().finalEscapement
+      && activeMechanicalDoorIndex >= mechanicalDoors.length
+      && areNodesCharged()
+      && circuitOutstandingRequirements().length === 0
+      && emergencyEnergy >= (currentLevel().masterEscapementEnergyCost || 0) + MASTER_ESCAPEMENT_RESERVE_BUFFER;
+  }
+
+  function masterEscapementReserveRequirement() {
+    return (currentLevel().masterEscapementEnergyCost || 0) + MASTER_ESCAPEMENT_RESERVE_BUFFER;
   }
 
   function areNodesCharged() {
@@ -1309,7 +1371,7 @@
 
   function updateThermalCircuit(dt) {
     if (!currentLevel().thermalCircuit) return;
-    thermalCircuitRoutes.forEach((route) => {
+    activeThermalCircuitRoutes().forEach((route) => {
       const circuitSwitch = route.switchId
         ? circuitSwitches.find((candidate) => candidate.id === route.switchId)
         : null;
@@ -1375,10 +1437,15 @@
     }
   }
 
+  function nodeMeetsEnergyRequirement(node, requiredEnergy) {
+    const tolerance = currentLevel().thermalCircuit ? 0.001 : 0;
+    return Boolean(node) && node.energy >= requiredEnergy - tolerance;
+  }
+
   function mechanicalDoorRequirementsMet(door) {
     return Object.entries(door.requirements).every(([nodeId, requiredEnergy]) => {
       const node = nodes.find((candidate) => candidate.id === nodeId);
-      return node && node.energy >= requiredEnergy;
+      return nodeMeetsEnergyRequirement(node, requiredEnergy);
     });
   }
 
@@ -1429,7 +1496,7 @@
       const missing = Object.entries(door.requirements)
         .filter(([nodeId, requiredEnergy]) => {
           const node = nodes.find((candidate) => candidate.id === nodeId);
-          return !node || node.energy < requiredEnergy;
+          return !nodeMeetsEnergyRequirement(node, requiredEnergy);
         })
         .map(([nodeId, requiredEnergy]) => {
           const node = nodes.find((candidate) => candidate.id === nodeId);
@@ -1466,6 +1533,18 @@
       announcements.textContent = "The master escapement needs all four thermopiles fully charged.";
       return;
     }
+    const circuitRequirements = circuitOutstandingRequirements();
+    if (circuitRequirements.length) {
+      announcements.textContent = `The thermal circuit is not balanced: ${circuitRequirements.join("; ")}.`;
+      return;
+    }
+    const reserveRequired = masterEscapementReserveRequirement();
+    if (emergencyEnergy < reserveRequired) {
+      announcements.textContent = `The master escapement needs ${reserveRequired.toFixed(1)}% reserve; only ${Math.floor(emergencyEnergy)}% remains. Collect a cooling ember.`;
+      return;
+    }
+    emergencyEnergy -= currentLevel().masterEscapementEnergyCost;
+    updateEmergencyIndicator();
     masterEscapementActivated = true;
     masterEscapementActivationElapsed = 0;
     announcements.textContent = "The master escapement is engaging. Hold position as its final gear train synchronizes.";
@@ -1597,7 +1676,7 @@
     if (masterEscapementActivated) {
       gameTime += dt;
       masterEscapementActivationElapsed += dt;
-      if (masterEscapementActivationElapsed >= 1.6) showOverlay("won");
+      if (masterEscapementActivationElapsed >= MASTER_ESCAPEMENT_ACTIVATION_DURATION) showOverlay("won");
       return;
     }
     elapsed += dt;
@@ -1788,54 +1867,6 @@
     ctx.restore();
   }
 
-  function drawFinalEscapementPathways() {
-    if (!currentLevel().finalEscapement) return;
-    const routes = [
-      { nodeId: "A", points: [[0.18, 0.31], [0.29, 0.31], [0.36, 0.39], [0.43, 0.39], [0.47, 0.47], [0.5, 0.52]] },
-      { nodeId: "B", points: [[0.82, 0.31], [0.71, 0.31], [0.64, 0.39], [0.57, 0.39], [0.53, 0.47], [0.5, 0.52]] },
-      { nodeId: "C", points: [[0.18, 0.72], [0.29, 0.72], [0.36, 0.64], [0.43, 0.64], [0.47, 0.57], [0.5, 0.52]] },
-      { nodeId: "D", points: [[0.82, 0.72], [0.71, 0.72], [0.64, 0.64], [0.57, 0.64], [0.53, 0.57], [0.5, 0.52]] },
-    ];
-    const gearTime = reducedMotion ? 0 : gameTime;
-    routes.forEach((route) => {
-      const node = nodes.find((candidate) => candidate.id === route.nodeId);
-      if (!node) return;
-      const points = route.points.map(([x, y]) => [width * x, height * y]);
-      points[0] = [node.x, node.y];
-      const trace = () => {
-        ctx.beginPath();
-        ctx.moveTo(points[0][0], points[0][1]);
-        points.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
-      };
-      const charge = clamp(node.energy / currentLevel().nodeEnergy, 0, 1);
-      ctx.save();
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.lineWidth = 12;
-      ctx.strokeStyle = "#19140e";
-      trace();
-      ctx.stroke();
-      ctx.lineWidth = 7;
-      ctx.strokeStyle = "#806039";
-      trace();
-      ctx.stroke();
-      ctx.lineWidth = 2.4;
-      ctx.strokeStyle = `rgba(255, 139, 57, ${0.14 + charge * 0.78})`;
-      ctx.shadowColor = "#ff8436";
-      ctx.shadowBlur = charge > 0 ? 9 : 0;
-      ctx.setLineDash(charge > 0 ? [4, 7] : [2, 8]);
-      ctx.lineDashOffset = reducedMotion ? 0 : -gameTime * 10;
-      trace();
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.shadowBlur = 0;
-      [points[1], points[3]].forEach(([x, y], index) => {
-        drawGear(x, y, 5.5, gearTime * (index ? -0.7 : 0.7), 8);
-      });
-      ctx.restore();
-    });
-  }
-
   function drawMasterEscapement() {
     if (!currentLevel().finalEscapement) return;
     const master = masterEscapementPosition();
@@ -1917,7 +1948,7 @@
     ctx.fill();
     ctx.restore();
 
-    const ready = activeMechanicalDoorIndex >= mechanicalDoors.length && areNodesCharged();
+    const ready = finalEscapementRequirementsMet();
     ctx.save();
     ctx.font = "7px 'DM Mono', Consolas, monospace";
     ctx.textAlign = "center";
@@ -2055,7 +2086,7 @@
   function drawCircuitSequenceIndicator() {
     ctx.save();
     const x = width / 2 - 43;
-    const y = 30;
+    const y = width < 560 ? 43 : 30;
     ctx.font = "6px 'DM Mono', Consolas, monospace";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -2063,7 +2094,8 @@
     ctx.fillText("SEQ", x, y);
     const slotsStart = x + 19;
     const slotWidth = 10;
-    THERMAL_NODE_SEQUENCE.forEach((_, index) => {
+    const sequence = activeThermalNodeSequence();
+    sequence.forEach((_, index) => {
       const slotX = slotsStart + index * 13;
       const isComplete = index < circuitSequenceProgress;
       const isNext = index === circuitSequenceProgress && circuitSequenceError <= 0;
@@ -2079,11 +2111,11 @@
     });
     const statusText = circuitSequenceError > 0
       ? "RESET"
-      : `${circuitSequenceProgress}/${THERMAL_NODE_SEQUENCE.length}`;
+      : `${circuitSequenceProgress}/${sequence.length}`;
     ctx.font = "6px 'DM Mono', Consolas, monospace";
     ctx.textAlign = "left";
     ctx.fillStyle = circuitSequenceError > 0 ? "#e17b5d" : "#c5a16b";
-    ctx.fillText(statusText, slotsStart + 43, y);
+    ctx.fillText(statusText, slotsStart + sequence.length * 13 + 3, y);
     ctx.restore();
   }
 
@@ -2095,7 +2127,7 @@
       damaged: "#c94f48",
     };
 
-    thermalCircuitRoutes.forEach((route) => {
+    activeThermalCircuitRoutes().forEach((route) => {
       const routeColor = colors[circuitRouteStatus(route)];
       ctx.save();
       ctx.lineCap = "round";
@@ -2141,7 +2173,7 @@
       ctx.restore();
     });
 
-    thermalCircuitRoutes.forEach((route) => {
+    activeThermalCircuitRoutes().forEach((route) => {
       const color = colors[circuitRouteStatus(route)];
       route.junctions.forEach((junction) => drawThermalJunction(junction, color, 4));
       if (route.switchId) {
@@ -2150,7 +2182,7 @@
       }
     });
 
-    const damagedRoute = thermalCircuitRoutes.find((route) => route.damaged);
+    const damagedRoute = activeThermalCircuitRoutes().find((route) => route.damaged);
     if (damagedRoute) {
       const start = damagedRoute.points[damagedRoute.breakSegment];
       const end = damagedRoute.points[damagedRoute.breakSegment + 1];
@@ -2284,7 +2316,6 @@
     ctx.restore();
     if (state !== "menu") {
       drawThermalCircuit();
-      drawFinalEscapementPathways();
     }
     drawMechanicalObstacles(gearTime);
 
@@ -2335,7 +2366,7 @@
   function drawThermopileNode(node) {
     const progress = node.energy / currentLevel().nodeEnergy;
     const expectedNode = currentLevel().thermalCircuit
-      ? THERMAL_NODE_SEQUENCE[circuitSequenceProgress]
+      ? activeThermalNodeSequence()[circuitSequenceProgress]
       : null;
     const glowRadius = node.radius + 22 + node.flash * 20;
     const glow = ctx.createRadialGradient(node.x, node.y, 2, node.x, node.y, glowRadius);
@@ -2417,10 +2448,14 @@
     ctx.fillText(`PALLET ${node.id}${energyText}`, node.x, node.y - node.radius - 16);
     const pipSpacing = 8;
     const pipStart = node.x - ((currentLevel().nodeEnergy - 1) * pipSpacing) / 2;
+    const nodeFullThreshold = currentLevel().nodeEnergy
+      - (currentLevel().thermalCircuit ? 0.001 : 0);
     for (let index = 0; index < currentLevel().nodeEnergy; index++) {
       ctx.beginPath();
       ctx.arc(pipStart + index * pipSpacing, node.y + node.radius + 11, 2.2, 0, Math.PI * 2);
-      const wholeEnergy = Math.floor(node.energy);
+      const wholeEnergy = node.energy >= nodeFullThreshold
+        ? currentLevel().nodeEnergy
+        : Math.floor(node.energy);
       ctx.fillStyle = index < wholeEnergy ? "#ffb259" : "#554831";
       ctx.fill();
       if (index === wholeEnergy && node.energy > wholeEnergy) {
@@ -2720,7 +2755,11 @@
         ? `MASTER LOCKED · CLEAR GATE ${activeDoor.id}`
         : !areNodesCharged()
           ? "MASTER NEEDS FOUR FULL PALLETS"
-          : "E  ENGAGE MASTER ESCAPEMENT";
+          : circuitOutstandingRequirements().length
+            ? "MASTER LOCKED · BALANCE CIRCUIT"
+            : emergencyEnergy < masterEscapementReserveRequirement()
+              ? `MASTER NEEDS ${masterEscapementReserveRequirement().toFixed(1)}% RESERVE`
+              : "E  ENGAGE MASTER ESCAPEMENT";
     } else {
       const palletLabel = nodes.length === 2 ? "BOTH" : "ALL";
       label = !auxiliaryDoorOpen
