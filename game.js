@@ -38,7 +38,7 @@
     { roman: "I", name: "The First Spark", nodeEnergy: 1, duration: 120, hazardInterval: Infinity, maxHazardSpeed: 0, maxHazards: 0, tutorial: true, fixedEmbers: true, rotateGears: false, gravityRotation: false },
     { roman: "II", name: "Gravity Shift", nodeCount: 3, nodeLayout: [{ x: 0.18, y: 0.52 }, { x: 0.50, y: 0.66 }, { x: 0.82, y: 0.52 }], nodeEnergy: 2, duration: 105, hazardInterval: 4.2, maxHazardSpeed: 68, maxHazards: 2, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true, expandedLayout: true, slippingCoils: true },
     { roman: "III", name: "The Thermal Circuit", nodeCount: 3, nodeLayout: [{ x: 0.19, y: 0.33 }, { x: 0.81, y: 0.33 }, { x: 0.50, y: 0.70 }], nodeEnergy: 2, duration: 95, hazardInterval: 3.2, maxHazardSpeed: 80, maxHazards: 3, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false, thermalCircuit: true },
-    { roman: "IV", name: "The Slipping Mainspring", nodeEnergy: 3, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, initialEmbers: 4, maxEmbers: 5, emberBudget: 7, emergencyEnergyStart: 60, emergencyEnergyMax: 100, emergencyEnergyDrain: 1, emergencyEnergyPerEmber: 18, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false, slippingCoils: true, advancedMainspring: true, coilTrackRatios: [0.29, 0.50, 0.71], coilRadius: 17, coilInitialDelay: 5, coilWarningDuration: 2.6, coilSlipDuration: 2.5, coilRestDuration: 2 },
+    { roman: "IV", name: "The Slipping Mainspring", nodeCount: 3, nodeLayout: [{ x: 0.18, y: 0.52 }, { x: 0.50, y: 0.66 }, { x: 0.82, y: 0.52 }], nodeEnergy: 2, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, initialEmbers: 4, maxEmbers: 5, emberBudget: 7, emergencyEnergyStart: 60, emergencyEnergyMax: 100, emergencyEnergyDrain: 1, emergencyEnergyPerEmber: 18, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false, slippingCoils: true, advancedMainspring: true, expandedLayout: true, coilTrackRatios: [0.29, 0.50, 0.71], coilRadius: 17, coilInitialDelay: 5, coilWarningDuration: 2.6, coilSlipDuration: 2.5, coilRestDuration: 2, doorLayout: [{ id: "I", xRatio: 0.2, requirements: { A: 2, B: 1 }, energyCost: 8 }, { id: "II", xRatio: 0.5, requirements: { A: 2, B: 2, C: 1 }, energyCost: 12 }, { id: "III", xRatio: 0.8, requirements: { A: 2, B: 2, C: 2 }, energyCost: 16 }] },
     { roman: "V", name: "The Final Escapement", nodeEnergy: 4, duration: 70, hazardInterval: 2.1, maxHazardSpeed: 98, maxHazards: 5, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
   ];
   const HEAT_CAPACITY = 4;
@@ -53,6 +53,7 @@
   const CIRCUIT_FLOW_RATE = 0.72;
   const CIRCUIT_LEAK_FRACTION = 0.28;
   const DOOR_OPEN_ANIMATION_DURATION = 1.1;
+  const DOOR_OPEN_RESERVE_BUFFER = 0.1;
   const THERMAL_NODE_SEQUENCE = ["A", "B", "C"];
   const GRAVITY_DIRECTIONS = [
     { name: "DOWN", x: 0, y: 1 },
@@ -176,6 +177,8 @@
   let circuitRequirementReminderShown = false;
   let auxiliaryDoorOpen = false;
   let doorOpeningElapsed = 0;
+  let mechanicalDoors = [];
+  let activeMechanicalDoorIndex = 0;
   let hazards = [];
   let mainspringCoils = [];
   let coilState = "inactive";
@@ -451,6 +454,31 @@
       nodes[0].y = height * 0.52;
       nodes[1].y = height * 0.52;
     }
+  }
+
+  function layoutMechanicalDoors() {
+    mechanicalDoors.forEach((door) => {
+      door.x = width * door.xRatio;
+      door.y = arenaBounds().bottom - 18;
+    });
+  }
+
+  function initializeMechanicalDoors() {
+    mechanicalDoors = currentLevel().doorLayout
+      ? currentLevel().doorLayout.map((door) => ({
+          ...door,
+          requirements: { ...door.requirements },
+          x: 0,
+          y: 0,
+          radius: 32,
+          openElapsed: 0,
+          opening: false,
+          open: false,
+          complete: false,
+        }))
+      : [];
+    activeMechanicalDoorIndex = 0;
+    layoutMechanicalDoors();
   }
 
   function layoutThermalCircuitSwitches() {
@@ -818,6 +846,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     layoutObstacles();
     layoutNodes();
+    layoutMechanicalDoors();
     layoutMainspringCoils();
     layoutThermalCircuitSwitches();
     const bounds = arenaBounds();
@@ -894,6 +923,7 @@
     }));
     layoutNodes();
     initializeThermalCircuit();
+    initializeMechanicalDoors();
     separatePlayerFromObstacles();
     hazards = [];
     initializeMainspringCoils();
@@ -922,6 +952,8 @@
       announcements.textContent = `${level.name} started with three pallets. Gravity turns every fifth move or E interaction; avoid the warning-lit mainspring track.`;
     } else if (level.thermalCircuit) {
       announcements.textContent = "Feed pallet A, then follow the faintly marked activation order. Open and aim both pipes; changing a switch restarts the sequence.";
+    } else if (level.doorLayout) {
+      announcements.textContent = "Charge the three pallets, then open the brass doors in order. Each gate shows its node combination and reserve cost.";
     } else {
       announcements.textContent = `${level.name} expedition started. Collect heat and charge all ${nodes.length} thermopile pallets.`;
     }
@@ -1262,6 +1294,7 @@
   }
 
   function updateAuxiliaryDoor() {
+    if (mechanicalDoors.length) return;
     const nodesCharged = areNodesCharged();
     const requirements = currentLevel().thermalCircuit ? circuitOutstandingRequirements() : [];
     const switchesReady = !currentLevel().thermalCircuit
@@ -1283,6 +1316,70 @@
     }
   }
 
+  function mechanicalDoorRequirementsMet(door) {
+    return Object.entries(door.requirements).every(([nodeId, requiredEnergy]) => {
+      const node = nodes.find((candidate) => candidate.id === nodeId);
+      return node && node.energy >= requiredEnergy;
+    });
+  }
+
+  function mechanicalDoorReserveRequirement(door) {
+    return door.energyCost + DOOR_OPEN_ANIMATION_DURATION + DOOR_OPEN_RESERVE_BUFFER;
+  }
+
+  function interactWithMechanicalDoor(door) {
+    const doorIndex = mechanicalDoors.indexOf(door);
+    if (doorIndex < activeMechanicalDoorIndex) {
+      announcements.textContent = `Gate ${door.id} is already cleared. Proceed to Gate ${mechanicalDoors[activeMechanicalDoorIndex].id}.`;
+      return;
+    }
+    if (doorIndex > activeMechanicalDoorIndex) {
+      announcements.textContent = `The sequence lock holds Gate ${door.id}. Clear Gate ${mechanicalDoors[activeMechanicalDoorIndex].id} first.`;
+      return;
+    }
+    if (door.opening) {
+      announcements.textContent = `Gate ${door.id} is opening. Let its brass gears finish turning.`;
+      return;
+    }
+    if (door.open) {
+      door.complete = true;
+      activeMechanicalDoorIndex++;
+      if (activeMechanicalDoorIndex >= mechanicalDoors.length) {
+        auxiliaryDoorOpen = true;
+        announcements.textContent = "All three brass gates are clear. The Slipping Mainspring is complete.";
+        showOverlay("won");
+      } else {
+        const nextDoor = mechanicalDoors[activeMechanicalDoorIndex];
+        announcements.textContent = `Gate ${door.id} cleared. Gate ${nextDoor.id} is now active; check its node combination and reserve cost.`;
+      }
+      return;
+    }
+    if (!mechanicalDoorRequirementsMet(door)) {
+      const missing = Object.entries(door.requirements)
+        .filter(([nodeId, requiredEnergy]) => {
+          const node = nodes.find((candidate) => candidate.id === nodeId);
+          return !node || node.energy < requiredEnergy;
+        })
+        .map(([nodeId, requiredEnergy]) => {
+          const node = nodes.find((candidate) => candidate.id === nodeId);
+          const currentEnergy = node ? node.energy.toFixed(1).replace(/\.0$/, "") : "0";
+          return `${nodeId} ${currentEnergy}/${requiredEnergy}`;
+        });
+      announcements.textContent = `Gate ${door.id} needs more node energy: ${missing.join(", ")}.`;
+      return;
+    }
+    const reserveRequired = mechanicalDoorReserveRequirement(door);
+    if (emergencyEnergy < reserveRequired) {
+      announcements.textContent = `Gate ${door.id} needs ${reserveRequired.toFixed(1)}% reserve for its charge and wind-up; only ${Math.floor(emergencyEnergy)}% remains. Collect a cooling ember.`;
+      return;
+    }
+    emergencyEnergy -= door.energyCost;
+    updateEmergencyIndicator();
+    door.opening = true;
+    door.openElapsed = 0;
+    announcements.textContent = `Gate ${door.id} engaged. Its gears are winding open; reserve cost ${door.energyCost}%.`;
+  }
+
   function getInteractionTarget() {
     if (state !== "running") return null;
     const targets = [];
@@ -1301,9 +1398,18 @@
         targets.push({ type: "switch", target: circuitSwitch, distance });
       }
     });
-    const door = auxiliaryDoorPosition();
-    const doorDistance = Math.hypot(player.x - door.x, player.y - door.y);
-    if (doorDistance <= player.radius + door.radius + 18) targets.push({ type: "door", target: door, distance: doorDistance });
+    if (mechanicalDoors.length) {
+      mechanicalDoors.forEach((door) => {
+        const distance = Math.hypot(player.x - door.x, player.y - door.y);
+        if (distance <= player.radius + door.radius + 18) {
+          targets.push({ type: "mechanical-door", target: door, distance });
+        }
+      });
+    } else {
+      const door = auxiliaryDoorPosition();
+      const doorDistance = Math.hypot(player.x - door.x, player.y - door.y);
+      if (doorDistance <= player.radius + door.radius + 18) targets.push({ type: "door", target: door, distance: doorDistance });
+    }
     if (auxiliaryDoorOpen && currentLevel().thermalCircuit) {
       const doorTarget = targets.find((target) => target.type === "door");
       if (doorTarget) return doorTarget;
@@ -1316,12 +1422,13 @@
     registerPlayerAction();
     const interaction = getInteractionTarget();
     if (!interaction) {
-      announcements.textContent = "Move closer to an ember, thermopile pallet, or auxiliary door.";
+      announcements.textContent = "Move closer to an ember, thermopile pallet, switch, or mechanical door.";
       return;
     }
     if (interaction.type === "ember") collectHeat(interaction.target);
     else if (interaction.type === "node") transferHeatToNode(interaction.target);
     else if (interaction.type === "switch") operateCircuitSwitch(interaction.target);
+    else if (interaction.type === "mechanical-door") interactWithMechanicalDoor(interaction.target);
     else if (!auxiliaryDoorOpen) {
       const needsCircuit = currentLevel().thermalCircuit;
       const nodesCharged = areNodesCharged();
@@ -1472,6 +1579,17 @@
     }
     updateMainspringCoils(dt);
     updateThermalCircuit(dt);
+    const activeDoor = mechanicalDoors[activeMechanicalDoorIndex];
+    if (activeDoor?.opening) {
+      activeDoor.openElapsed = reducedMotion
+        ? DOOR_OPEN_ANIMATION_DURATION
+        : Math.min(DOOR_OPEN_ANIMATION_DURATION, activeDoor.openElapsed + dt);
+      if (activeDoor.openElapsed >= DOOR_OPEN_ANIMATION_DURATION) {
+        activeDoor.opening = false;
+        activeDoor.open = true;
+        announcements.textContent = `Gate ${activeDoor.id} is open. Press E at its entrance to clear it.`;
+      }
+    }
     if (auxiliaryDoorOpen) {
       doorOpeningElapsed = reducedMotion
         ? DOOR_OPEN_ANIMATION_DURATION
@@ -2065,11 +2183,140 @@
   }
 
   function auxiliaryDoorPosition() {
+    const activeDoor = mechanicalDoors[activeMechanicalDoorIndex];
+    if (activeDoor) return { x: activeDoor.x, y: activeDoor.y, radius: 32 };
     const bounds = arenaBounds();
     return { x: width / 2, y: bounds.bottom - 18, radius: 32 };
   }
 
+  function drawMechanicalAuxiliaryDoors() {
+    mechanicalDoors.forEach((door, index) => {
+      const current = index === activeMechanicalDoorIndex;
+      const requirementsMet = mechanicalDoorRequirementsMet(door);
+      const reserveReady = emergencyEnergy >= mechanicalDoorReserveRequirement(door);
+      const progress = door.open
+        ? 1
+        : door.opening
+          ? clamp(door.openElapsed / DOOR_OPEN_ANIMATION_DURATION, 0, 1)
+          : 0;
+      const easedProgress = progress * progress * (3 - 2 * progress);
+      const status = door.complete || index < activeMechanicalDoorIndex
+        ? "CLEARED"
+        : !current
+          ? "SEQ LOCK"
+          : door.opening
+            ? "OPENING"
+            : door.open
+              ? "OPEN"
+              : !requirementsMet
+                ? "CHARGE"
+                : !reserveReady
+                  ? "RESERVE"
+                  : "READY";
+      const statusColor = status === "CLEARED" || status === "OPEN"
+        ? "#9cc78c"
+        : status === "READY" || status === "OPENING"
+          ? "#ffc875"
+          : status === "SEQ LOCK"
+            ? "#d16d58"
+            : "#9b8764";
+      const x = door.x;
+      const y = door.y;
+      const doorWidth = 68;
+      const doorHeight = 38;
+
+      ctx.save();
+      const indicatorWidth = Math.min(104, width * 0.28);
+      roundedRect(x - indicatorWidth / 2, y - 78, indicatorWidth, 45, 3);
+      ctx.fillStyle = "rgba(20, 16, 11, .94)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(128, 97, 58, .78)";
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y - 72, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = statusColor;
+      ctx.shadowColor = statusColor;
+      ctx.shadowBlur = current && !door.complete ? 8 : 2;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "7px 'DM Mono', Consolas, monospace";
+      ctx.fillStyle = statusColor;
+      ctx.fillText(`GATE ${door.id} · ${status}`, x, y - 61);
+      const requirementLabel = Object.entries(door.requirements)
+        .map(([nodeId, requiredEnergy]) => {
+          const node = nodes.find((candidate) => candidate.id === nodeId);
+          const energy = node ? node.energy.toFixed(1).replace(/\.0$/, "") : "0";
+          return `${nodeId}${energy}/${requiredEnergy}`;
+        })
+        .join(" ");
+      ctx.fillStyle = requirementsMet ? "#e5c998" : "#a28c68";
+      ctx.fillText(requirementLabel, x, y - 51);
+      ctx.fillStyle = reserveReady ? "#d5b57d" : "#d57961";
+      const windUpReserve = (mechanicalDoorReserveRequirement(door) - door.energyCost).toFixed(1);
+      ctx.fillText(`PAY ${door.energyCost}% + ${windUpReserve}% WIND`, x, y - 42);
+
+      roundedRect(x - doorWidth / 2, y - doorHeight / 2, doorWidth, doorHeight, 5);
+      const frame = ctx.createLinearGradient(x - doorWidth / 2, y, x + doorWidth / 2, y);
+      frame.addColorStop(0, "#75532e");
+      frame.addColorStop(0.5, "#bd8b4e");
+      frame.addColorStop(1, "#75532e");
+      ctx.fillStyle = frame;
+      ctx.fill();
+      ctx.strokeStyle = statusColor;
+      ctx.lineWidth = current ? 1.5 : 1;
+      ctx.stroke();
+
+      roundedRect(x - 22, y - 22 - easedProgress * 27, 44, 34, 3);
+      const panel = ctx.createLinearGradient(x - 22, y - 22, x + 22, y + 12);
+      panel.addColorStop(0, door.open ? "#3d3020" : "#37291a");
+      panel.addColorStop(0.5, door.open ? "#59402a" : "#80613a");
+      panel.addColorStop(1, door.open ? "#30271e" : "#4c3924");
+      ctx.fillStyle = panel;
+      ctx.fill();
+      ctx.strokeStyle = door.open ? "#c39a60" : "#997345";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      if (!door.open) {
+        ctx.strokeStyle = "#b28a52";
+        ctx.lineWidth = 1;
+        for (let offset = -12; offset <= 12; offset += 12) {
+          ctx.beginPath();
+          ctx.moveTo(x + offset, y - 18 - easedProgress * 27);
+          ctx.lineTo(x + offset, y + 8 - easedProgress * 27);
+          ctx.stroke();
+        }
+      } else {
+        const aperture = ctx.createLinearGradient(x, y - 22, x, y + 12);
+        aperture.addColorStop(0, "#ffd98e");
+        aperture.addColorStop(0.4, "#d46e35");
+        aperture.addColorStop(1, "#231a13");
+        roundedRect(x - 18, y - 19, 36, 27, 2);
+        ctx.fillStyle = aperture;
+        ctx.fill();
+      }
+
+      const gearRotation = reducedMotion ? 0 : gameTime * (door.opening ? 5 : 0.7);
+      drawGear(x - 31, y - 5, 8, gearRotation, 10);
+      drawGear(x + 31, y - 5, 8, -gearRotation, 10);
+      if (current && !door.complete) {
+        ctx.beginPath();
+        ctx.arc(x, y + 14, 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = door.open || door.opening ? "#ffd28c" : statusColor;
+        ctx.fill();
+      }
+      ctx.restore();
+    });
+  }
+
   function drawAuxiliaryDoor() {
+    if (mechanicalDoors.length) {
+      drawMechanicalAuxiliaryDoors();
+      return;
+    }
     const door = auxiliaryDoorPosition();
     const x = door.x;
     const y = door.y;
@@ -2175,6 +2422,27 @@
       label = interaction.target.active
         ? `E  REVERSE ${interaction.target.id} FLOW`
         : `E  OPEN ${interaction.target.id} PIPE`;
+    } else if (interaction.type === "mechanical-door") {
+      const door = interaction.target;
+      const doorIndex = mechanicalDoors.indexOf(door);
+      if (doorIndex < activeMechanicalDoorIndex) {
+        label = `GATE ${door.id} CLEARED`;
+      } else if (doorIndex > activeMechanicalDoorIndex) {
+        label = `SEQUENCE LOCK · GATE ${mechanicalDoors[activeMechanicalDoorIndex].id} FIRST`;
+      } else if (door.opening) {
+        label = `GATE ${door.id} GEARS TURNING`;
+      } else if (door.open) {
+        label = `E  ENTER GATE ${door.id}`;
+      } else if (!mechanicalDoorRequirementsMet(door)) {
+        const combination = Object.entries(door.requirements)
+          .map(([nodeId, requiredEnergy]) => `${nodeId}${requiredEnergy}`)
+          .join("+");
+        label = `GATE ${door.id} NEEDS ${combination}`;
+      } else if (emergencyEnergy < mechanicalDoorReserveRequirement(door)) {
+        label = `GATE ${door.id} NEEDS ${mechanicalDoorReserveRequirement(door).toFixed(1)}% RESERVE`;
+      } else {
+        label = `E  OPEN GATE ${door.id} · ${door.energyCost}%`;
+      }
     } else {
       const palletLabel = nodes.length === 2 ? "BOTH" : "ALL";
       label = !auxiliaryDoorOpen
@@ -2629,6 +2897,7 @@
           emergencyEnergy,
           emberSpawnCount,
           lossReason,
+          activeMechanicalDoorIndex,
           coilState,
           coilTimer,
           activeCoilIndex,
@@ -2642,8 +2911,21 @@
           })),
           nodes: nodes.map((node) => ({
             id: node.id,
+            x: node.x,
+            y: node.y,
             energy: node.energy,
             activated: node.activated,
+          })),
+          mechanicalDoors: mechanicalDoors.map((door) => ({
+            id: door.id,
+            x: door.x,
+            y: door.y,
+            requirements: { ...door.requirements },
+            energyCost: door.energyCost,
+            openElapsed: door.openElapsed,
+            opening: door.opening,
+            open: door.open,
+            complete: door.complete,
           })),
           switches: circuitSwitches.map((circuitSwitch) => ({
             id: circuitSwitch.id,
