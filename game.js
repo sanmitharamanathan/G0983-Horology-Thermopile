@@ -7,14 +7,19 @@
   const overlay = document.querySelector("#gameOverlay");
   const screens = [...document.querySelectorAll(".view-screen")];
   const homeScreen = document.querySelector("#homeScreen");
+  const restartScreen = document.querySelector("#restartScreen");
   const tutorialBanner = document.querySelector("#tutorialBanner");
   const tutorialStepLabel = document.querySelector("#tutorialStepLabel");
   const tutorialText = document.querySelector("#tutorialText");
   const overlayEyebrow = document.querySelector("#overlayEyebrow");
   const overlayTitle = document.querySelector("#overlayTitle");
   const overlayCopy = document.querySelector("#overlayCopy");
+  const overlayStateMark = document.querySelector("#overlayStateMark");
   const primaryAction = document.querySelector("#primaryAction");
   const returnMenuButton = document.querySelector("#returnMenuButton");
+  const pauseRestartButton = document.querySelector("#pauseRestartButton");
+  const cancelRestartButton = document.querySelector("#cancelRestartButton");
+  const confirmRestartButton = document.querySelector("#confirmRestartButton");
   const pauseButton = document.querySelector("#pauseButton");
   const touchInteractButton = document.querySelector("#touchInteractButton");
   const gravityIndicator = document.querySelector("#gravityIndicator");
@@ -30,10 +35,14 @@
   const announcements = document.querySelector("#announcements");
   const reducedMotionToggle = document.querySelector("#reducedMotionToggle");
   const highContrastToggle = document.querySelector("#highContrastToggle");
+  const ambienceToggle = document.querySelector("#ambienceToggle");
   const soundEffectsToggle = document.querySelector("#soundEffectsToggle");
+  const soundVolumeSlider = document.querySelector("#soundVolume");
+  const soundVolumeValue = document.querySelector("#soundVolumeValue");
   const progressStatus = document.querySelector("#progressStatus");
 
   const PROGRESS_STORAGE_KEY = "g0983-horology-thermopile-progress-v1";
+  const AUDIO_SETTINGS_STORAGE_KEY = "g0983-horology-thermopile-audio-v1";
   const LEVELS = [
     { roman: "I", name: "The First Spark", nodeEnergy: 1, duration: 120, hazardInterval: Infinity, maxHazardSpeed: 0, maxHazards: 0, tutorial: true, fixedEmbers: true, rotateGears: false, gravityRotation: false },
     { roman: "II", name: "Gravity Shift", nodeCount: 3, nodeLayout: [{ x: 0.18, y: 0.52 }, { x: 0.50, y: 0.66 }, { x: 0.82, y: 0.52 }], nodeEnergy: 2, duration: 105, hazardInterval: 4.2, maxHazardSpeed: 68, maxHazards: 2, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true, expandedLayout: true, slippingCoils: true },
@@ -202,7 +211,8 @@
     velocityY: 0,
     facingX: 0,
     facingY: -1,
-    walkTime: 0,
+    animationTime: 0,
+    movementBlend: 0,
     moving: false,
     invulnerable: 0,
   };
@@ -237,17 +247,26 @@
   let coilPasses = 0;
   let health = 3;
   let elapsed = 0;
+  let emberParticles = [];
   let emberClock = 0;
   let hazardClock = 0;
+  let nextGearSoundAt = Infinity;
   let lastFrame = 0;
   let gameTime = 0;
   let ambientTime = 0;
+  let nextAmbienceTickAt = 0;
   let overlayAction = "resume";
   let overlayNextLevelIndex = null;
   let reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   let highContrast = false;
   let soundEffectsEnabled = true;
+  let mechanicalAmbienceEnabled = true;
+  let soundVolume = 0.35;
+  let audioPaused = false;
   let mechanicalAudioContext = null;
+  let masterAudioGain = null;
+  let ambienceAudioGain = null;
+  let gravityWarningSoundActive = false;
 
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const rand = (min, max) => min + Math.random() * (max - min);
@@ -284,7 +303,7 @@
   }
 
   function getMechanicalAudioContext() {
-    if (!soundEffectsEnabled) return null;
+    if (!soundEffectsEnabled && !mechanicalAmbienceEnabled) return null;
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextConstructor) return null;
     if (!mechanicalAudioContext) {
@@ -295,12 +314,148 @@
         return null;
       }
     }
+    if (!masterAudioGain) {
+      masterAudioGain = mechanicalAudioContext.createGain();
+      masterAudioGain.gain.value = soundVolume;
+      masterAudioGain.connect(mechanicalAudioContext.destination);
+
+      ambienceAudioGain = mechanicalAudioContext.createGain();
+      ambienceAudioGain.gain.value = mechanicalAmbienceEnabled ? 0.16 : 0;
+      ambienceAudioGain.connect(masterAudioGain);
+
+      const lowDrone = mechanicalAudioContext.createOscillator();
+      const highDrone = mechanicalAudioContext.createOscillator();
+      const lowDroneGain = mechanicalAudioContext.createGain();
+      const highDroneGain = mechanicalAudioContext.createGain();
+      const droneBus = mechanicalAudioContext.createGain();
+      lowDrone.type = "sine";
+      lowDrone.frequency.value = 54.5;
+      highDrone.type = "triangle";
+      highDrone.frequency.value = 81.7;
+      lowDroneGain.gain.value = 0.42;
+      highDroneGain.gain.value = 0.12;
+      droneBus.gain.value = 0.8;
+      lowDrone.connect(lowDroneGain);
+      highDrone.connect(highDroneGain);
+      lowDroneGain.connect(droneBus);
+      highDroneGain.connect(droneBus);
+      droneBus.connect(ambienceAudioGain);
+      lowDrone.start();
+      highDrone.start();
+
+      const slowPulse = mechanicalAudioContext.createOscillator();
+      const slowPulseDepth = mechanicalAudioContext.createGain();
+      slowPulse.frequency.value = 0.13;
+      slowPulseDepth.gain.value = 0.08;
+      slowPulse.connect(slowPulseDepth);
+      slowPulseDepth.connect(droneBus.gain);
+      slowPulse.start();
+      nextAmbienceTickAt = mechanicalAudioContext.currentTime + 0.6;
+    }
+    updateAudioMix();
     if (mechanicalAudioContext.state === "suspended") {
       mechanicalAudioContext.resume().catch((error) => {
         console.warn("Mechanical audio could not be resumed.", error);
       });
     }
     return mechanicalAudioContext;
+  }
+
+  function updateAudioMix() {
+    if (!mechanicalAudioContext || !masterAudioGain || !ambienceAudioGain) return;
+    const now = mechanicalAudioContext.currentTime;
+    masterAudioGain.gain.setTargetAtTime(soundVolume, now, 0.04);
+    ambienceAudioGain.gain.setTargetAtTime(
+      mechanicalAmbienceEnabled ? (audioPaused ? 0.06 : 0.16) : 0,
+      now,
+      0.12,
+    );
+  }
+
+  function setAudioPaused(paused) {
+    audioPaused = paused;
+    updateAudioMix();
+  }
+
+  function updateAmbienceTick() {
+    if (
+      !mechanicalAmbienceEnabled
+      || !mechanicalAudioContext
+      || mechanicalAudioContext.state !== "running"
+      || !ambienceAudioGain
+      || mechanicalAudioContext.currentTime < nextAmbienceTickAt
+    ) return;
+    const now = mechanicalAudioContext.currentTime;
+    const oscillator = mechanicalAudioContext.createOscillator();
+    const gain = mechanicalAudioContext.createGain();
+    oscillator.type = "square";
+    oscillator.frequency.setValueAtTime(1580, now);
+    oscillator.frequency.exponentialRampToValueAtTime(680, now + 0.055);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.025, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+    oscillator.connect(gain);
+    gain.connect(ambienceAudioGain);
+    oscillator.start(now);
+    oscillator.stop(now + 0.06);
+    nextAmbienceTickAt = now + 1.15;
+  }
+
+  function playGameSound(kind) {
+    if (!soundEffectsEnabled) return;
+    const sounds = {
+      collect: [
+        { type: "sine", start: 670, end: 930, duration: 0.14, volume: 0.055 },
+        { type: "triangle", start: 980, end: 1260, duration: 0.2, volume: 0.035, delay: 0.045 },
+      ],
+      gear: [
+        { type: "square", start: 146, end: 102, duration: 0.09, volume: 0.018 },
+        { type: "triangle", start: 78, end: 64, duration: 0.12, volume: 0.014, delay: 0.035 },
+      ],
+      door: [
+        { type: "sawtooth", start: 92, end: 176, duration: 0.52, volume: 0.042 },
+        { type: "square", start: 228, end: 138, duration: 0.22, volume: 0.022, delay: 0.16 },
+        { type: "triangle", start: 420, end: 560, duration: 0.3, volume: 0.018, delay: 0.38 },
+      ],
+      "gravity-warning": [
+        { type: "square", start: 880, end: 720, duration: 0.09, volume: 0.028 },
+        { type: "square", start: 740, end: 580, duration: 0.12, volume: 0.033, delay: 0.13 },
+      ],
+      shift: [{ type: "triangle", start: 220, end: 440, duration: 0.24, volume: 0.045 }],
+      pause: [{ type: "triangle", start: 390, end: 260, duration: 0.16, volume: 0.03 }],
+      resume: [{ type: "triangle", start: 260, end: 390, duration: 0.18, volume: 0.03 }],
+      win: [
+        { type: "sine", start: 523, end: 523, duration: 0.3, volume: 0.045 },
+        { type: "sine", start: 659, end: 659, duration: 0.3, volume: 0.045, delay: 0.12 },
+        { type: "sine", start: 784, end: 1046, duration: 0.65, volume: 0.055, delay: 0.24 },
+      ],
+      lose: [
+        { type: "triangle", start: 330, end: 220, duration: 0.35, volume: 0.04 },
+        { type: "sine", start: 220, end: 110, duration: 0.62, volume: 0.045, delay: 0.22 },
+      ],
+    };
+    const notes = sounds[kind];
+    if (!notes) return;
+    const audio = getMechanicalAudioContext();
+    if (!audio || !masterAudioGain) return;
+    const now = audio.currentTime;
+    notes.forEach((note) => {
+      const startAt = now + (note.delay || 0);
+      const oscillator = audio.createOscillator();
+      const gain = audio.createGain();
+      oscillator.type = note.type;
+      oscillator.frequency.setValueAtTime(note.start, startAt);
+      if (note.end !== note.start) {
+        oscillator.frequency.exponentialRampToValueAtTime(note.end, startAt + note.duration);
+      }
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.exponentialRampToValueAtTime(note.volume, startAt + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + note.duration);
+      oscillator.connect(gain);
+      gain.connect(masterAudioGain);
+      oscillator.start(startAt);
+      oscillator.stop(startAt + note.duration);
+    });
   }
 
   function playMainspringSound(kind) {
@@ -324,7 +479,7 @@
     gain.gain.exponentialRampToValueAtTime(sound.volume, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + sound.duration);
     oscillator.connect(gain);
-    gain.connect(audio.destination);
+    gain.connect(masterAudioGain);
     oscillator.start(now);
     oscillator.stop(now + sound.duration);
   }
@@ -347,6 +502,8 @@
   function updateGravityIndicator() {
     const visible = currentLevel().gravityRotation && state !== "menu" && state !== "won" && state !== "lost";
     const warning = visible && gravityActions === GRAVITY_ACTIONS_PER_TURN - 1;
+    if (warning && !gravityWarningSoundActive && state === "running") playGameSound("gravity-warning");
+    gravityWarningSoundActive = warning;
     gravityIndicator.hidden = !visible;
     gravityIndicator.classList.toggle("is-warning", warning);
     gravityWarning.hidden = !warning;
@@ -366,6 +523,8 @@
     gravityTransitionTo = gravityQuarterTurns * Math.PI / 2;
     gravityTransitionElapsed = 0;
     gravityActions = 0;
+    gravityWarningSoundActive = false;
+    playGameSound("shift");
     announcements.textContent = `Gravity turned ${GRAVITY_DIRECTIONS[gravityDirectionIndex].name.toLowerCase()}.`;
     updateGravityIndicator();
   }
@@ -857,9 +1016,12 @@
   function returnToMenu() {
     state = "menu";
     overlay.hidden = false;
+    overlay.dataset.state = "menu";
     pauseButton.hidden = true;
+    pauseRestartButton.hidden = true;
     keys.clear();
     heldPointers.clear();
+    setAudioPaused(false);
     showScreen("homeScreen");
     document.querySelector(".game-panel").className = "game-panel";
     statusText.textContent = "STANDBY";
@@ -874,6 +1036,45 @@
     toggle.setAttribute("aria-pressed", String(enabled));
     toggle.querySelector("strong").textContent = enabled ? "ON" : "OFF";
     document.body.classList.toggle(className, enabled);
+  }
+
+  function loadAudioSettings() {
+    try {
+      const saved = window.localStorage.getItem(AUDIO_SETTINGS_STORAGE_KEY);
+      if (!saved) return;
+      const settings = JSON.parse(saved);
+      if (!settings || typeof settings !== "object") return;
+      if (typeof settings.ambience === "boolean") mechanicalAmbienceEnabled = settings.ambience;
+      if (typeof settings.effects === "boolean") soundEffectsEnabled = settings.effects;
+      if (Number.isFinite(settings.volume)) soundVolume = clamp(settings.volume, 0, 1);
+    } catch (error) {
+      console.warn("Unable to load saved audio settings.", error);
+    }
+  }
+
+  function saveAudioSettings() {
+    try {
+      window.localStorage.setItem(AUDIO_SETTINGS_STORAGE_KEY, JSON.stringify({
+        ambience: mechanicalAmbienceEnabled,
+        effects: soundEffectsEnabled,
+        volume: soundVolume,
+      }));
+    } catch (error) {
+      console.warn("Unable to save audio settings.", error);
+    }
+  }
+
+  function synchronizeAudioSettings() {
+    if (soundEffectsEnabled || mechanicalAmbienceEnabled) {
+      getMechanicalAudioContext();
+      return;
+    }
+    updateAudioMix();
+    if (mechanicalAudioContext?.state === "running") {
+      mechanicalAudioContext.suspend().catch((error) => {
+        console.warn("Mechanical audio could not be suspended.", error);
+      });
+    }
   }
 
   function updateTutorial() {
@@ -907,6 +1108,55 @@
     }
     tutorialStepLabel.textContent = `STEP ${step}`;
     tutorialText.textContent = message;
+  }
+
+  function emitEmberBurst(x, y) {
+    const count = reducedMotion ? 7 : 15;
+    for (let index = 0; index < count; index++) {
+      const angle = Math.PI * 2 * index / count + rand(-0.2, 0.2);
+      const speed = rand(34, 105) * (reducedMotion ? 0.55 : 1);
+      emberParticles.push({
+        x,
+        y,
+        velocityX: Math.cos(angle) * speed,
+        velocityY: Math.sin(angle) * speed,
+        radius: rand(1.2, 3),
+        life: 0,
+        duration: rand(0.35, 0.7),
+        color: index % 3 === 0 ? "#8de2d1" : index % 3 === 1 ? "#ffcc7c" : "#f28a45",
+      });
+    }
+    if (emberParticles.length > 180) emberParticles.splice(0, emberParticles.length - 180);
+  }
+
+  function updateEmberParticles(dt) {
+    for (let index = emberParticles.length - 1; index >= 0; index--) {
+      const particle = emberParticles[index];
+      particle.life += dt;
+      if (particle.life >= particle.duration) {
+        emberParticles.splice(index, 1);
+        continue;
+      }
+      particle.x += particle.velocityX * dt;
+      particle.y += particle.velocityY * dt;
+      particle.velocityX *= Math.max(0, 1 - dt * 2.8);
+      particle.velocityY = particle.velocityY * Math.max(0, 1 - dt * 2.2) - 16 * dt;
+    }
+  }
+
+  function drawEmberParticles() {
+    emberParticles.forEach((particle) => {
+      const alpha = 1 - particle.life / particle.duration;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = particle.color;
+      ctx.shadowColor = particle.color;
+      ctx.shadowBlur = particle.radius * 4;
+      ctx.beginPath();
+      ctx.arc(particle.x, particle.y, particle.radius * alpha, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
   }
 
   function resize() {
@@ -949,14 +1199,15 @@
     player.velocityX = 0;
     player.velocityY = 0;
     player.moving = false;
-    player.walkTime = 0;
+    player.movementBlend = 0;
     draw();
   }
 
   function beginGame() {
     const level = currentLevel();
     state = "running";
-    if (level.advancedMainspring) getMechanicalAudioContext();
+    getMechanicalAudioContext();
+    setAudioPaused(false);
     lossReason = null;
     emergencyEnergy = level.emergencyEnergyStart || 0;
     emberSpawnCount = 0;
@@ -975,12 +1226,14 @@
       velocityY: 0,
       facingX: 0,
       facingY: -1,
-      walkTime: 0,
+      animationTime: 0,
+      movementBlend: 0,
       moving: false,
       invulnerable: 0,
     };
     layoutObstacles();
     coolingEmbers = [];
+    emberParticles = [];
     storedHeat = 0;
     totalHeatCollected = 0;
     auxiliaryDoorOpen = false;
@@ -1006,6 +1259,8 @@
     initializeMainspringCoils();
     health = 3;
     elapsed = 0;
+    gravityWarningSoundActive = false;
+    nextGearSoundAt = level.rotateGears ? 2.2 : Infinity;
     if (level.fixedEmbers) spawnTrainingEmbers();
     else if (level.initialEmbers) {
       for (let index = 0; index < level.initialEmbers; index++) spawnEmber();
@@ -1020,7 +1275,9 @@
     keys.clear();
     heldPointers.clear();
     overlay.hidden = true;
+    overlay.dataset.state = "running";
     pauseButton.hidden = false;
+    pauseRestartButton.hidden = true;
     document.querySelector(".game-panel").className = "game-panel is-running";
     statusText.textContent = `LEVEL ${level.roman}`;
     if (level.tutorial) {
@@ -1047,6 +1304,13 @@
     overlay.hidden = false;
     showScreen("gameScreen");
     pauseButton.hidden = nextState !== "paused";
+    pauseRestartButton.hidden = nextState !== "paused";
+    overlay.dataset.state = nextState;
+    overlayStateMark.textContent = nextState === "paused" ? "Ⅱ" : nextState === "won" ? "✦" : "×";
+    setAudioPaused(nextState !== "running");
+    if (nextState === "won") playGameSound("win");
+    else if (nextState === "lost") playGameSound("lose");
+    else if (nextState === "paused") playGameSound("pause");
     keys.clear();
     heldPointers.clear();
     document.querySelector(".game-panel").className = `game-panel ${nextState === "paused" ? "is-paused" : ""}`;
@@ -1152,6 +1416,7 @@
       statusText.textContent = "CYCLE ENDED";
       announcements.textContent = failureReason || "Game over. The thermopile has stopped.";
     }
+    primaryAction.focus();
     draw();
   }
 
@@ -1161,12 +1426,24 @@
       state = "running";
       overlay.hidden = true;
       pauseButton.hidden = false;
+      pauseRestartButton.hidden = true;
       document.querySelector(".game-panel").className = "game-panel is-running";
       statusText.textContent = `LEVEL ${currentLevel().roman}`;
+      setAudioPaused(false);
+      playGameSound("resume");
       announcements.textContent = "Game resumed.";
       updateTutorial();
       updateGravityIndicator();
     }
+  }
+
+  function requestRestart() {
+    if (state !== "paused") return;
+    showScreen("restartScreen");
+    overlay.dataset.state = "restart";
+    statusText.textContent = "REWIND?";
+    announcements.textContent = "Confirm to restart this level, or keep playing.";
+    confirmRestartButton.focus();
   }
 
   function collectHeat(ember) {
@@ -1178,6 +1455,8 @@
       return false;
     }
     coolingEmbers.splice(coolingEmbers.indexOf(ember), 1);
+    emitEmberBurst(ember.x, ember.y);
+    playGameSound("collect");
     storedHeat++;
     totalHeatCollected++;
     const reserveGain = currentLevel().emergencyEnergyPerEmber || 0;
@@ -1430,6 +1709,7 @@
     const nowOpen = nodesCharged && switchesReady && sequenceReady;
     if (nowOpen && !auxiliaryDoorOpen) {
       auxiliaryDoorOpen = true;
+      playGameSound("door");
       announcements.textContent = currentLevel().thermalCircuit
         ? "The circuit is balanced and all pallets are charged. The auxiliary door is open."
         : "All thermal pallets are charged. The auxiliary emergency door is open; reach it and press E.";
@@ -1517,6 +1797,7 @@
     }
     door.opening = true;
     door.openElapsed = 0;
+    playGameSound("door");
     announcements.textContent = currentLevel().emergencyEnergyDrain
       ? `Gate ${door.id} engaged. Its gears are winding open; reserve cost ${door.energyCost}%.`
       : `Gate ${door.id} engaged. Its brass gears are winding open.`;
@@ -1697,6 +1978,10 @@
         return;
       }
     }
+    if (currentLevel().rotateGears && gameTime >= nextGearSoundAt) {
+      playGameSound("gear");
+      nextGearSoundAt = gameTime + 2.4;
+    }
 
     let dx = 0;
     let dy = 0;
@@ -1733,13 +2018,13 @@
     const movedX = player.x - oldX;
     const movedY = player.y - oldY;
     player.moving = Math.hypot(movedX, movedY) > 0.2;
+    player.animationTime += dt;
+    const movementTarget = player.moving ? 1 : 0;
+    player.movementBlend += (movementTarget - player.movementBlend) * Math.min(1, dt * 9);
     if (player.moving) {
       const distance = Math.hypot(movedX, movedY);
       player.facingX = movedX / distance;
       player.facingY = movedY / distance;
-      player.walkTime += dt;
-    } else {
-      player.walkTime = 0;
     }
     player.invulnerable = Math.max(0, player.invulnerable - dt);
 
@@ -1784,6 +2069,7 @@
       ember.life += dt;
       if (currentLevel().gravityRotation) moveLooseObject(ember, dt, 80);
     });
+    updateEmberParticles(dt);
     hazards.forEach((hazard) => {
       hazard.phase += dt * 3;
       const angle = Math.atan2(player.y - hazard.y, player.x - hazard.x);
@@ -2241,7 +2527,11 @@
 
   function drawBackground() {
     const shouldRotateGears = state === "menu" || currentLevel().rotateGears;
-    const gearTime = reducedMotion || !shouldRotateGears ? 0 : (state === "running" ? gameTime : ambientTime);
+    const gearTime = reducedMotion || !shouldRotateGears
+      ? 0
+      : state === "running" || state === "paused"
+        ? gameTime
+        : ambientTime;
     const gradient = ctx.createRadialGradient(width * 0.51, height * 0.52, 4, width * 0.51, height * 0.52, Math.max(width, height) * 0.76);
     gradient.addColorStop(0, "#21190f");
     gradient.addColorStop(0.52, "#15130f");
@@ -2896,7 +3186,10 @@
   function drawPlayer() {
     const flicker = !reducedMotion && player.invulnerable > 0 && Math.floor(gameTime * 14) % 2 === 0;
     if (flicker) return;
-    const bob = reducedMotion ? 0 : (player.moving ? Math.sin(player.walkTime * 15) * 1.1 : Math.sin(gameTime * 3) * 0.35);
+    const stridePhase = Math.sin(player.animationTime * 15);
+    const bob = reducedMotion
+      ? 0
+      : Math.sin(player.animationTime * 3) * 0.35 + stridePhase * player.movementBlend * 0.8;
     const angle = Math.atan2(player.facingY, player.facingX) + Math.PI / 2;
     const glow = ctx.createRadialGradient(player.x, player.y, 1, player.x, player.y, 34);
     glow.addColorStop(0, "rgba(255, 163, 63, .42)");
@@ -2909,8 +3202,8 @@
     ctx.translate(player.x, player.y + bob);
     ctx.rotate(angle);
 
-    if (player.moving && !reducedMotion) {
-      const stride = Math.sin(player.walkTime * 15) * 1.5;
+    if (player.movementBlend > 0.02 && !reducedMotion) {
+      const stride = stridePhase * 1.5 * player.movementBlend;
       ctx.strokeStyle = "#c18a48";
       ctx.lineWidth = 2.4;
       ctx.lineCap = "round";
@@ -3044,6 +3337,7 @@
       drawAuxiliaryDoor();
       nodes.forEach(drawThermopileNode);
       coolingEmbers.forEach(drawCoolingEmber);
+      drawEmberParticles();
       drawMainspringCoils();
       hazards.forEach(drawHazard);
       drawPlayer();
@@ -3056,6 +3350,7 @@
     const dt = lastFrame ? Math.min((timestamp - lastFrame) / 1000, 0.05) : 0;
     lastFrame = timestamp;
     if (!reducedMotion) ambientTime += dt;
+    updateAmbienceTick();
     if (currentLevel().gravityRotation && gravityTransitionElapsed < GRAVITY_ROTATION_DURATION) {
       gravityTransitionElapsed = Math.min(GRAVITY_ROTATION_DURATION, gravityTransitionElapsed + dt);
     }
@@ -3086,8 +3381,12 @@
     }
     if (event.key.toLowerCase() === "r" && state !== "menu") beginGame();
     if (event.key === "Enter" && (state === "paused" || state === "won" || state === "lost")) {
-      if (state === "paused") togglePause();
-      else primaryAction.click();
+      const targetIsControl = event.target instanceof HTMLElement
+        && event.target.closest("button, input, select, textarea, a");
+      if (targetIsControl) return;
+      if (state === "paused") {
+        if (restartScreen.hidden) togglePause();
+      } else primaryAction.click();
     }
   });
   window.addEventListener("keyup", (event) => {
@@ -3095,6 +3394,12 @@
     if (direction) keys.delete(direction);
   });
   window.addEventListener("blur", () => keys.clear());
+  document.addEventListener("pointerdown", () => {
+    if (soundEffectsEnabled || mechanicalAmbienceEnabled) getMechanicalAudioContext();
+  }, { once: true });
+  document.addEventListener("keydown", () => {
+    if (soundEffectsEnabled || mechanicalAmbienceEnabled) getMechanicalAudioContext();
+  }, { once: true });
 
   primaryAction.addEventListener("click", () => {
     if (overlayAction === "resume") togglePause();
@@ -3114,6 +3419,15 @@
     else beginGame();
   });
   returnMenuButton.addEventListener("click", returnToMenu);
+  pauseRestartButton.addEventListener("click", requestRestart);
+  cancelRestartButton.addEventListener("click", () => {
+    showScreen("gameScreen");
+    overlay.dataset.state = "paused";
+    statusText.textContent = "PAUSED";
+    announcements.textContent = "Restart cancelled. The chamber remains paused.";
+    primaryAction.focus();
+  });
+  confirmRestartButton.addEventListener("click", beginGame);
   pauseButton.addEventListener("click", togglePause);
   touchInteractButton.addEventListener("click", interact);
 
@@ -3154,15 +3468,28 @@
     highContrast = !highContrast;
     applySetting(highContrastToggle, highContrast, "high-contrast");
   });
+  ambienceToggle.addEventListener("click", () => {
+    mechanicalAmbienceEnabled = !mechanicalAmbienceEnabled;
+    applySetting(ambienceToggle, mechanicalAmbienceEnabled, "ambience-enabled");
+    saveAudioSettings();
+    synchronizeAudioSettings();
+  });
   soundEffectsToggle.addEventListener("click", () => {
     soundEffectsEnabled = !soundEffectsEnabled;
     applySetting(soundEffectsToggle, soundEffectsEnabled, "sound-effects-enabled");
-    if (!soundEffectsEnabled && mechanicalAudioContext?.state === "running") {
-      mechanicalAudioContext.suspend().catch((error) => {
-        console.warn("Mechanical audio could not be suspended.", error);
-      });
-    }
+    saveAudioSettings();
+    synchronizeAudioSettings();
   });
+  soundVolumeSlider.addEventListener("input", () => {
+    soundVolume = Number(soundVolumeSlider.value) / 100;
+    soundVolumeValue.value = `${soundVolumeSlider.value}%`;
+    updateAudioMix();
+  });
+  soundVolumeSlider.addEventListener("change", saveAudioSettings);
+  loadAudioSettings();
+  applySetting(ambienceToggle, mechanicalAmbienceEnabled, "ambience-enabled");
+  soundVolumeSlider.value = String(Math.round(soundVolume * 100));
+  soundVolumeValue.value = `${soundVolumeSlider.value}%`;
   applySetting(reducedMotionToggle, reducedMotion, "reduce-motion");
   applySetting(highContrastToggle, highContrast, "high-contrast");
   applySetting(soundEffectsToggle, soundEffectsEnabled, "sound-effects-enabled");
