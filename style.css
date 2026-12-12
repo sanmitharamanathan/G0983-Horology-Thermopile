@@ -547,10 +547,17 @@ kbd {
   .brand-mark { width: 38px; height: 38px; }
   .masthead-note { display: none; }
   .canvas-wrap { height: min(78vh, 650px); min-height: 520px; }
-  .instrument-bar { padding: 0 12px; }
-  .instrument-label { gap: 6px; font-size: 8px; }
-  .gravity-indicator { gap: 3px; font-size: 6px; letter-spacing: .03em; }
-  .emergency-indicator { gap: 6px; padding: 2px 5px; }
+  .instrument-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "status pause" "gravity emergency";
+    gap: 5px 8px;
+    padding: 6px 12px;
+  }
+  .instrument-label { grid-area: status; gap: 6px; min-width: 0; font-size: 8px; }
+  .gravity-indicator { grid-area: gravity; justify-self: start; gap: 3px; font-size: 6px; letter-spacing: .03em; }
+  .emergency-indicator { grid-area: emergency; justify-self: end; gap: 6px; padding: 2px 5px; }
+  .pause-button { grid-area: pause; justify-self: end; }
   .emergency-reading > span { font-size: 5px; }
   .emergency-reading strong { font-size: 8px; }
   .emergency-meter { width: 32px; }

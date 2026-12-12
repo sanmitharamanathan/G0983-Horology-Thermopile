@@ -38,7 +38,7 @@
     { roman: "I", name: "The First Spark", nodeEnergy: 1, duration: 120, hazardInterval: Infinity, maxHazardSpeed: 0, maxHazards: 0, tutorial: true, fixedEmbers: true, rotateGears: false, gravityRotation: false },
     { roman: "II", name: "Gravity Shift", nodeCount: 3, nodeLayout: [{ x: 0.18, y: 0.52 }, { x: 0.50, y: 0.66 }, { x: 0.82, y: 0.52 }], nodeEnergy: 2, duration: 105, hazardInterval: 4.2, maxHazardSpeed: 68, maxHazards: 2, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true, expandedLayout: true, slippingCoils: true },
     { roman: "III", name: "The Thermal Circuit", nodeCount: 3, nodeLayout: [{ x: 0.19, y: 0.33 }, { x: 0.81, y: 0.33 }, { x: 0.50, y: 0.70 }], nodeEnergy: 2, duration: 95, hazardInterval: 3.2, maxHazardSpeed: 80, maxHazards: 3, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false, thermalCircuit: true },
-    { roman: "IV", name: "The Slipping Mainspring", nodeCount: 3, nodeLayout: [{ x: 0.18, y: 0.52 }, { x: 0.50, y: 0.66 }, { x: 0.82, y: 0.52 }], nodeEnergy: 2, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, initialEmbers: 4, maxEmbers: 5, emberBudget: 7, emergencyEnergyStart: 60, emergencyEnergyMax: 100, emergencyEnergyDrain: 1, emergencyEnergyPerEmber: 18, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false, slippingCoils: true, advancedMainspring: true, expandedLayout: true, coilTrackRatios: [0.29, 0.50, 0.71], coilRadius: 17, coilInitialDelay: 5, coilWarningDuration: 2.6, coilSlipDuration: 2.5, coilRestDuration: 2, doorLayout: [{ id: "I", xRatio: 0.2, requirements: { A: 2, B: 1 }, energyCost: 8 }, { id: "II", xRatio: 0.5, requirements: { A: 2, B: 2, C: 1 }, energyCost: 12 }, { id: "III", xRatio: 0.8, requirements: { A: 2, B: 2, C: 2 }, energyCost: 16 }] },
+    { roman: "IV", name: "The Slipping Mainspring", nodeCount: 3, nodeLayout: [{ x: 0.18, y: 0.52 }, { x: 0.50, y: 0.66 }, { x: 0.82, y: 0.52 }], nodeEnergy: 2, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, initialEmbers: 4, maxEmbers: 5, emberBudget: 7, emergencyEnergyStart: 60, emergencyEnergyMax: 100, emergencyEnergyDrain: 1, emergencyEnergyPerEmber: 18, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true, slippingCoils: true, advancedMainspring: true, expandedLayout: true, coilTrackRatios: [0.29, 0.50, 0.71], coilRadius: 17, coilInitialDelay: 5, coilWarningDuration: 2.6, coilSlipDuration: 2.5, coilRestDuration: 2, doorLayout: [{ id: "I", xRatio: 0.2, requirements: { A: 2, B: 1 }, energyCost: 8 }, { id: "II", xRatio: 0.5, requirements: { A: 2, B: 2, C: 1 }, energyCost: 12 }, { id: "III", xRatio: 0.8, requirements: { A: 2, B: 2, C: 2 }, energyCost: 16 }] },
     { roman: "V", name: "The Final Escapement", nodeEnergy: 4, duration: 70, hazardInterval: 2.1, maxHazardSpeed: 98, maxHazards: 5, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
   ];
   const HEAT_CAPACITY = 4;
@@ -948,12 +948,12 @@
     statusText.textContent = `LEVEL ${level.roman}`;
     if (level.tutorial) {
       announcements.textContent = "The First Spark tutorial started. Collect heat, charge both pallets, and open the auxiliary door.";
+    } else if (level.doorLayout) {
+      announcements.textContent = "Charge the three pallets, then open the brass doors in order. Every fifth move or E interaction turns gravity; follow the indicator and mind the slipping coils.";
     } else if (level.gravityRotation) {
       announcements.textContent = `${level.name} started with three pallets. Gravity turns every fifth move or E interaction; avoid the warning-lit mainspring track.`;
     } else if (level.thermalCircuit) {
       announcements.textContent = "Feed pallet A, then follow the faintly marked activation order. Open and aim both pipes; changing a switch restarts the sequence.";
-    } else if (level.doorLayout) {
-      announcements.textContent = "Charge the three pallets, then open the brass doors in order. Each gate shows its node combination and reserve cost.";
     } else {
       announcements.textContent = `${level.name} expedition started. Collect heat and charge all ${nodes.length} thermopile pallets.`;
     }
@@ -979,7 +979,7 @@
     overlayNextLevelIndex = completion ? completion.nextLevelIndex : null;
     overlay.classList.toggle(
       "is-level-complete",
-      nextState === "won" && currentLevel().thermalCircuit,
+      nextState === "won" && (currentLevel().thermalCircuit || currentLevel().doorLayout),
     );
     if (nextState === "paused") {
       overlayEyebrow.textContent = "MECHANISM ON HOLD";
@@ -1009,6 +1009,20 @@
           ? "Continue to Level IV <span aria-hidden=\"true\">↗</span>"
           : "Replay The Thermal Circuit <span aria-hidden=\"true\">↻</span>";
         overlayAction = completion.nextLevel ? "next-level" : "restart";
+      } else if (currentLevel().doorLayout) {
+        const score = completion.score;
+        const progressMessage = completion.nextLevel
+          ? completion.nextLevelUnlocked
+            ? `${completion.nextLevel.name} is now unlocked.`
+            : `Continue your expedition to ${completion.nextLevel.name}.`
+          : "Your expedition progress is preserved.";
+        overlayEyebrow.textContent = "LEVEL IV COMPLETE";
+        overlayTitle.innerHTML = "Slipping Mainspring<br><span>rewound.</span>";
+        overlayCopy.textContent = `All three brass gates are clear. Score ${score.total.toLocaleString()}: ${score.timeBonus.toLocaleString()} remaining-time bonus + ${score.healthBonus.toLocaleString()} integrity. ${progressMessage}${completion.saved ? "" : " Progress could not be saved in this browser."}`;
+        primaryAction.innerHTML = completion.nextLevel
+          ? "Continue to Level V <span aria-hidden=\"true\">↗</span>"
+          : "Replay The Slipping Mainspring <span aria-hidden=\"true\">↻</span>";
+        overlayAction = completion.nextLevel ? "next-level" : "restart";
       } else {
         overlayEyebrow.textContent = "THERMAL BALANCE RESTORED";
         overlayTitle.innerHTML = "Flame<br><span>secured.</span>";
@@ -1020,12 +1034,14 @@
         overlayCopy.textContent = `All ${nodes.length} thermopile pallets are charged and the auxiliary door is open. You escaped with ${health} ${health === 1 ? "heart" : "hearts"} remaining. ${progressMessage}${completion.saved ? "" : " Progress could not be saved in this browser."}`;
         primaryAction.innerHTML = 'Play again <span aria-hidden="true">↻</span>';
       }
-      if (!currentLevel().thermalCircuit) overlayAction = "restart";
+      if (!currentLevel().thermalCircuit && !currentLevel().doorLayout) overlayAction = "restart";
       statusText.textContent = "CYCLE COMPLETE";
       announcements.textContent = currentLevel().thermalCircuit
         ? completion.nextLevel
           ? `${currentLevel().name} complete. Score ${completion.score.total}. ${completion.nextLevel.name} is available.`
           : `${currentLevel().name} complete. Score ${completion.score.total}.`
+        : currentLevel().doorLayout
+          ? `Level IV complete. Score ${completion.score.total}, including ${completion.score.timeBonus} remaining-time bonus. ${completion.nextLevel ? `${completion.nextLevel.name} is unlocked.` : "Progress is preserved."}`
         : completion.nextLevel
           ? `${currentLevel().name} complete. ${completion.nextLevel.name} unlocked.`
           : "You win. The thermopile is restored.";
@@ -2887,6 +2903,9 @@
         return {
           state,
           activeLevelIndex,
+          gravityDirection: GRAVITY_DIRECTIONS[gravityDirectionIndex].name,
+          gravityActions,
+          gravityQuarterTurns,
           auxiliaryDoorOpen,
           doorOpeningElapsed,
           sequenceProgress: circuitSequenceProgress,
