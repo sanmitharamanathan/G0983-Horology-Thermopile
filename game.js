@@ -22,6 +22,10 @@
   const gravityDirectionLabel = document.querySelector("#gravityDirectionLabel");
   const gravityActionCountLabel = document.querySelector("#gravityActionCount");
   const gravityWarning = document.querySelector("#gravityWarning");
+  const emergencyIndicator = document.querySelector("#emergencyIndicator");
+  const emergencyTimeLabel = document.querySelector("#emergencyTime");
+  const emergencyEnergyLabel = document.querySelector("#emergencyEnergy");
+  const emergencyEnergyFill = document.querySelector("#emergencyEnergyFill");
   const statusText = document.querySelector("#statusText");
   const announcements = document.querySelector("#announcements");
   const reducedMotionToggle = document.querySelector("#reducedMotionToggle");
@@ -34,7 +38,7 @@
     { roman: "I", name: "The First Spark", nodeEnergy: 1, duration: 120, hazardInterval: Infinity, maxHazardSpeed: 0, maxHazards: 0, tutorial: true, fixedEmbers: true, rotateGears: false, gravityRotation: false },
     { roman: "II", name: "Gravity Shift", nodeCount: 3, nodeLayout: [{ x: 0.18, y: 0.52 }, { x: 0.50, y: 0.66 }, { x: 0.82, y: 0.52 }], nodeEnergy: 2, duration: 105, hazardInterval: 4.2, maxHazardSpeed: 68, maxHazards: 2, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true, expandedLayout: true, slippingCoils: true },
     { roman: "III", name: "The Thermal Circuit", nodeCount: 3, nodeLayout: [{ x: 0.19, y: 0.33 }, { x: 0.81, y: 0.33 }, { x: 0.50, y: 0.70 }], nodeEnergy: 2, duration: 95, hazardInterval: 3.2, maxHazardSpeed: 80, maxHazards: 3, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false, thermalCircuit: true },
-    { roman: "IV", name: "The Slipping Mainspring", nodeEnergy: 3, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false, slippingCoils: true, advancedMainspring: true, coilTrackRatios: [0.29, 0.50, 0.71], coilRadius: 17, coilInitialDelay: 5, coilWarningDuration: 2.6, coilSlipDuration: 2.5, coilRestDuration: 2 },
+    { roman: "IV", name: "The Slipping Mainspring", nodeEnergy: 3, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, initialEmbers: 4, maxEmbers: 5, emberBudget: 7, emergencyEnergyStart: 60, emergencyEnergyMax: 100, emergencyEnergyDrain: 1, emergencyEnergyPerEmber: 18, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false, slippingCoils: true, advancedMainspring: true, coilTrackRatios: [0.29, 0.50, 0.71], coilRadius: 17, coilInitialDelay: 5, coilWarningDuration: 2.6, coilSlipDuration: 2.5, coilRestDuration: 2 },
     { roman: "V", name: "The Final Escapement", nodeEnergy: 4, duration: 70, hazardInterval: 2.1, maxHazardSpeed: 98, maxHazards: 5, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
   ];
   const HEAT_CAPACITY = 4;
@@ -163,6 +167,9 @@
   let circuitSwitches = [];
   let storedHeat = 0;
   let totalHeatCollected = 0;
+  let emergencyEnergy = 0;
+  let emberSpawnCount = 0;
+  let lossReason = null;
   let thermalHeatLeaked = 0;
   let circuitSequenceProgress = 0;
   let circuitSequenceError = 0;
@@ -196,6 +203,27 @@
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const rand = (min, max) => min + Math.random() * (max - min);
   const currentLevel = () => LEVELS[activeLevelIndex];
+
+  function updateEmergencyIndicator() {
+    const level = currentLevel();
+    const active = Boolean(level.emergencyEnergyDrain) && state !== "menu";
+    emergencyIndicator.hidden = !active;
+    if (!active) return;
+
+    const remainingTime = Math.max(0, Math.ceil(level.duration - elapsed));
+    const remainingEnergy = Math.max(0, Math.ceil(emergencyEnergy));
+    const timeText = `${remainingTime}s`;
+    const energyText = `${remainingEnergy}%`;
+    if (emergencyTimeLabel.textContent !== timeText) emergencyTimeLabel.textContent = timeText;
+    if (emergencyEnergyLabel.textContent !== energyText) emergencyEnergyLabel.textContent = energyText;
+    const energyWidth = `${clamp(emergencyEnergy / level.emergencyEnergyMax * 100, 0, 100)}%`;
+    if (emergencyEnergyFill.style.width !== energyWidth) emergencyEnergyFill.style.width = energyWidth;
+    emergencyIndicator.classList.toggle("is-critical", remainingTime <= 10 || remainingEnergy <= 15);
+    const label = `Emergency status: ${remainingTime} seconds and ${remainingEnergy}% thermal energy remaining.`;
+    if (emergencyIndicator.getAttribute("aria-label") !== label) {
+      emergencyIndicator.setAttribute("aria-label", label);
+    }
+  }
 
   function getMechanicalAudioContext() {
     if (!soundEffectsEnabled) return null;
@@ -735,6 +763,7 @@
     announcements.textContent = "Main menu.";
     updateTutorial();
     updateGravityIndicator();
+    updateEmergencyIndicator();
     draw();
   }
 
@@ -824,6 +853,9 @@
     const level = currentLevel();
     state = "running";
     if (level.advancedMainspring) getMechanicalAudioContext();
+    lossReason = null;
+    emergencyEnergy = level.emergencyEnergyStart || 0;
+    emberSpawnCount = 0;
     gravityDirectionIndex = 0;
     gravityActions = 0;
     gravityQuarterTurns = 0;
@@ -895,6 +927,7 @@
     }
     updateTutorial();
     updateGravityIndicator();
+    updateEmergencyIndicator();
     draw();
   }
 
@@ -908,6 +941,7 @@
     document.querySelector(".game-panel").className = `game-panel ${nextState === "paused" ? "is-paused" : ""}`;
     updateTutorial();
     updateGravityIndicator();
+    updateEmergencyIndicator();
     const completionScore = nextState === "won" ? calculateLevelScore() : null;
     const completion = nextState === "won" ? recordLevelCompletion(completionScore) : null;
     overlayNextLevelIndex = completion ? completion.nextLevelIndex : null;
@@ -968,11 +1002,16 @@
       overlayTitle.innerHTML = "Flame<br><span>extinguished.</span>";
       const charged = nodes.reduce((sum, node) => sum + node.energy, 0);
       const chargedText = currentLevel().thermalCircuit ? charged.toFixed(1) : charged;
-      overlayCopy.textContent = `You restored ${chargedText} of ${currentLevel().nodeEnergy * nodes.length} node units. Wind the mechanism and try again.`;
+      const failureReason = currentLevel().emergencyEnergyDrain && lossReason === "energy"
+        ? "The emergency thermal reserve is exhausted."
+        : currentLevel().emergencyEnergyDrain && lossReason === "time"
+          ? "The emergency countdown has expired."
+          : "";
+      overlayCopy.textContent = `${failureReason ? `${failureReason} ` : ""}You restored ${chargedText} of ${currentLevel().nodeEnergy * nodes.length} node units. Wind the mechanism and try again.`;
       primaryAction.innerHTML = 'Try again <span aria-hidden="true">↻</span>';
       overlayAction = "restart";
       statusText.textContent = "CYCLE ENDED";
-      announcements.textContent = "Game over. The thermopile has stopped.";
+      announcements.textContent = failureReason || "Game over. The thermopile has stopped.";
     }
     draw();
   }
@@ -1002,8 +1041,16 @@
     coolingEmbers.splice(coolingEmbers.indexOf(ember), 1);
     storedHeat++;
     totalHeatCollected++;
+    const reserveGain = currentLevel().emergencyEnergyPerEmber || 0;
+    emergencyEnergy = Math.min(
+      currentLevel().emergencyEnergyMax || emergencyEnergy,
+      emergencyEnergy + reserveGain,
+    );
+    updateEmergencyIndicator();
     const heatDisplay = currentLevel().thermalCircuit ? Number(storedHeat.toFixed(1)) : storedHeat;
-    announcements.textContent = `Cooling ember collected. Heat stored: ${heatDisplay} of ${HEAT_CAPACITY}.`;
+    announcements.textContent = reserveGain
+      ? `Cooling ember collected. Heat stored: ${heatDisplay} of ${HEAT_CAPACITY}; thermal reserve restored.`
+      : `Cooling ember collected. Heat stored: ${heatDisplay} of ${HEAT_CAPACITY}.`;
     updateTutorial();
     return true;
   }
@@ -1293,8 +1340,13 @@
   }
 
   function spawnEmber() {
+    if (currentLevel().emberBudget !== undefined && emberSpawnCount >= currentLevel().emberBudget) {
+      return false;
+    }
     const { x, y } = findEmberPosition();
     coolingEmbers.push({ x, y, vx: 0, vy: 0, radius: 7, phase: rand(0, Math.PI * 2), life: 0 });
+    emberSpawnCount++;
+    return true;
   }
 
   function spawnStarterEmber() {
@@ -1340,8 +1392,19 @@
     gameTime += dt;
     if (elapsed >= currentLevel().duration) {
       elapsed = currentLevel().duration;
+      lossReason = "time";
+      updateEmergencyIndicator();
       showOverlay("lost");
       return;
+    }
+    if (currentLevel().emergencyEnergyDrain) {
+      emergencyEnergy = Math.max(0, emergencyEnergy - dt * currentLevel().emergencyEnergyDrain);
+      updateEmergencyIndicator();
+      if (emergencyEnergy <= 0) {
+        lossReason = "energy";
+        showOverlay("lost");
+        return;
+      }
     }
 
     let dx = 0;
@@ -1397,7 +1460,9 @@
     circuitSequenceError = Math.max(0, circuitSequenceError - dt);
     emberClock -= dt;
     hazardClock -= dt;
-    if (!currentLevel().fixedEmbers && emberClock <= 0 && coolingEmbers.length < (currentLevel().maxEmbers || 6)) {
+    const hasEmberBudget = currentLevel().emberBudget === undefined
+      || emberSpawnCount < currentLevel().emberBudget;
+    if (!currentLevel().fixedEmbers && hasEmberBudget && emberClock <= 0 && coolingEmbers.length < (currentLevel().maxEmbers || 6)) {
       spawnEmber();
       emberClock = rand(1.05, 1.55);
     }
@@ -1444,7 +1509,7 @@
           health--;
           player.invulnerable = 1.35;
           announcements.textContent = `${health} ${health === 1 ? "life" : "lives"} remaining.`;
-          if (health <= 0) { showOverlay("lost"); return; }
+          if (health <= 0) { lossReason = "health"; showOverlay("lost"); return; }
           break;
         }
       }
@@ -1457,7 +1522,7 @@
         player.invulnerable = 1.5;
         playMainspringSound("impact");
         announcements.textContent = `The slipping coil knocked you clear of its track. Reposition away from the next rail. ${health} ${health === 1 ? "life" : "lives"} remaining.`;
-        if (health <= 0) { showOverlay("lost"); return; }
+        if (health <= 0) { lossReason = "health"; showOverlay("lost"); return; }
       }
     }
   }
@@ -2561,6 +2626,9 @@
           thermalHeatLeaked,
           health,
           elapsed,
+          emergencyEnergy,
+          emberSpawnCount,
+          lossReason,
           coilState,
           coilTimer,
           activeCoilIndex,
@@ -2612,6 +2680,10 @@
       setStoredHeat(amount) {
         storedHeat = amount;
       },
+      setEmergencyEnergy(amount) {
+        emergencyEnergy = amount;
+        updateEmergencyIndicator();
+      },
       collectFirstEmber() {
         return coolingEmbers.length ? collectHeat(coolingEmbers[0]) : false;
       },
@@ -2624,6 +2696,7 @@
       stepLevel4(dt) {
         update(dt);
       },
+      togglePause,
       updateDoor() {
         updateAuxiliaryDoor();
       },

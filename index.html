@@ -32,6 +32,11 @@
             <span class="gravity-direction" id="gravityDirectionLabel" aria-live="polite">DOWN</span>
             <span class="gravity-action-count"><span id="gravityActionCount">0</span>/5</span>
           </div>
+          <div class="emergency-indicator" id="emergencyIndicator" role="group" aria-label="Emergency survival status" hidden>
+            <span class="emergency-reading"><span>TIME</span><strong id="emergencyTime">80s</strong></span>
+            <span class="emergency-reading"><span>THERMAL ENERGY</span><strong class="emergency-value" id="emergencyEnergy">60%</strong></span>
+            <span class="emergency-meter" aria-hidden="true"><span id="emergencyEnergyFill"></span></span>
+          </div>
           <button class="pause-button" id="pauseButton" type="button" aria-label="Pause game" hidden>Pause <span aria-hidden="true">Ⅱ</span></button>
         </div>
         <div class="canvas-wrap">
@@ -106,7 +111,7 @@
                 <button class="level-card" type="button" data-level="3" aria-disabled="true">
                   <span class="level-index">IV <span>· UNSTABLE</span></span><strong>The Slipping Mainspring</strong>
                   <span class="level-status" data-level-status>LOCKED</span>
-                  <span class="level-description">Charge three units per pallet as the mechanism grows more hostile.</span>
+                  <span class="level-description">Beat the 80-second timer and draining reserve while dodging three slipping coils.</span>
                   <span class="level-stats"><span>03 / PALLET</span><span>80 SECONDS</span></span><span class="level-enter"><span class="level-enter-label">LOCKED</span><span aria-hidden="true">⌑</span></span>
                 </button>
                 <button class="level-card" type="button" data-level="4" aria-disabled="true">
@@ -125,7 +130,7 @@
               <p class="screen-intro">The thermopile is cold. Draw heat from cooling embers, charge every pallet, and open the auxiliary door before time runs out.</p>
               <div class="manual-grid">
                 <article class="manual-item"><span class="manual-icon ember-icon" aria-hidden="true">✦</span><div><h3>Draw heat from cooling embers</h3><p>Stand near a cooling ember and press E to collect one unit. Your heat store holds up to four.</p></div></article>
-                <article class="manual-item"><span class="manual-icon gear-icon" aria-hidden="true">⚙</span><div><h3>Mind the mechanism</h3><p>The brass gears are solid — steer around them. In Gravity Shift, every fifth directional input or E interaction turns gravity clockwise; follow the indicator as the explorer, embers, and pursuers drift. Flashing mainspring tracks warn before a coil slips across the chamber. In The Slipping Mainspring, three rails take turns flashing a countdown; clear the active rail to avoid a strike. A hit knocks you off the track but costs a heart. In The Thermal Circuit, heat enters at pallet A, flows only through connected pipes, and leaks from the damaged red branch. E opens each blocked pipe; use it again to reverse the pipe's one-way flow. Changing a switch restarts the pallet sequence.</p></div></article>
+                <article class="manual-item"><span class="manual-icon gear-icon" aria-hidden="true">⚙</span><div><h3>Mind the mechanism</h3><p>The brass gears are solid — steer around them. In Gravity Shift, every fifth directional input or E interaction turns gravity clockwise; follow the indicator as the explorer, embers, and pursuers drift. Flashing mainspring tracks warn before a coil slips across the chamber. In The Slipping Mainspring, three rails take turns flashing a countdown; clear the active rail to avoid a strike. Its thermal reserve drains continuously, so collect cooling embers to restore energy and heat. A hit knocks you off the track but costs a heart. In The Thermal Circuit, heat enters at pallet A, flows only through connected pipes, and leaks from the damaged red branch. E opens each blocked pipe; use it again to reverse the pipe's one-way flow. Changing a switch restarts the pallet sequence.</p></div></article>
                 <article class="manual-item"><span class="manual-icon clock-icon" aria-hidden="true">◷</span><div><h3>Charge each pallet</h3><p>Press E near a pallet to transfer one heat unit. In The Thermal Circuit, pallet A accepts up to one unit per interaction, metered to its remaining capacity; unused heat stays in your store. Activate the lit pallets in the faintly indicated order. A wrong activation resets the sequence and burns up to one carried heat unit. Follow the warm junctions for clues; fill every energy gauge, complete the sequence, and set both pipes correctly to open the door.</p></div></article>
                 <article class="manual-item"><span class="manual-icon door-icon" aria-hidden="true">⌑</span><div><h3>Open the auxiliary door</h3><p>The Thermal Circuit door opens only when all three pallets are full and activated in order with both pipes correctly set. Wait for its unlatching animation, then press E at the door. Your completion score rewards time and hearts, and subtracts leaked heat; choose Continue to proceed to Level IV.</p></div></article>
               </div>

@@ -90,6 +90,25 @@ h1 span { color: #c58f4b; }
 .instrument-label { display: flex; align-items: center; gap: 9px; }
 .gravity-indicator { display: flex; align-items: center; gap: 5px; color: #b7a481; font: 7px var(--mono); letter-spacing: .08em; }
 .gravity-indicator[hidden] { display: none; }
+.emergency-indicator {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 3px 8px;
+  border: 1px solid #73532f;
+  border-radius: 3px;
+  background: #211a12;
+  color: #c5aa7d;
+  letter-spacing: .04em;
+}
+.emergency-indicator[hidden] { display: none; }
+.emergency-reading { display: grid; gap: 2px; }
+.emergency-reading > span { color: #a38a64; font-size: 6px; white-space: nowrap; }
+.emergency-reading strong { color: #f0c27b; font: 600 10px var(--mono); }
+.emergency-indicator.is-critical .emergency-value { color: #ff765e; }
+.emergency-meter { width: 58px; height: 5px; overflow: hidden; border-radius: 4px; background: #4b3422; }
+.emergency-meter > span { display: block; width: 60%; height: 100%; border-radius: inherit; background: #e2a353; transition: width .18s linear, background .18s ease; }
+.emergency-indicator.is-critical .emergency-meter > span { background: #dc644c; }
 .gravity-label { color: #8e7c5e; }
 .gravity-arrow { display: grid; width: 18px; height: 18px; place-items: center; border: 1px solid #80613a; border-radius: 50%; color: #f0b968; font: 12px/1 var(--mono); transform: rotate(var(--gravity-angle, 0deg)); transition: transform .45s cubic-bezier(.2, .75, .25, 1); }
 .gravity-direction { min-width: 24px; color: #e0c58f; }
@@ -531,6 +550,10 @@ kbd {
   .instrument-bar { padding: 0 12px; }
   .instrument-label { gap: 6px; font-size: 8px; }
   .gravity-indicator { gap: 3px; font-size: 6px; letter-spacing: .03em; }
+  .emergency-indicator { gap: 6px; padding: 2px 5px; }
+  .emergency-reading > span { font-size: 5px; }
+  .emergency-reading strong { font-size: 8px; }
+  .emergency-meter { width: 32px; }
   .gravity-arrow { width: 16px; height: 16px; font-size: 11px; }
   .gravity-direction { min-width: 20px; }
   .instrument-foot { padding: 0 10px; font-size: 7px; letter-spacing: .04em; }
