@@ -47,6 +47,7 @@
   const COIL_REST_DURATION = 3.1;
   const CIRCUIT_FLOW_RATE = 0.72;
   const CIRCUIT_LEAK_FRACTION = 0.28;
+  const DOOR_OPEN_ANIMATION_DURATION = 1.1;
   const THERMAL_NODE_SEQUENCE = ["A", "B", "C"];
   const GRAVITY_DIRECTIONS = [
     { name: "DOWN", x: 0, y: 1 },
@@ -166,6 +167,7 @@
   let circuitSequenceError = 0;
   let circuitRequirementReminderShown = false;
   let auxiliaryDoorOpen = false;
+  let doorOpeningElapsed = 0;
   let hazards = [];
   let mainspringCoils = [];
   let coilState = "inactive";
@@ -184,6 +186,7 @@
   let gameTime = 0;
   let ambientTime = 0;
   let overlayAction = "resume";
+  let overlayNextLevelIndex = null;
   let reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   let highContrast = false;
 
@@ -312,14 +315,38 @@
     });
   }
 
-  function recordLevelCompletion() {
+  function calculateLevelScore() {
+    const timeBonus = Math.ceil(Math.max(0, currentLevel().duration - elapsed)) * 100;
+    const healthBonus = health * 500;
+    const heatLeakPenalty = currentLevel().thermalCircuit
+      ? Math.ceil(thermalHeatLeaked * 250)
+      : 0;
+    return {
+      timeBonus,
+      healthBonus,
+      heatLeakPenalty,
+      total: Math.max(0, timeBonus + healthBonus - heatLeakPenalty),
+    };
+  }
+
+  function recordLevelCompletion(score) {
     const previousUnlockedLevel = highestUnlockedLevel();
     completedLevels.add(activeLevelIndex);
     const unlockedThrough = highestUnlockedLevel();
-    const nextLevel = unlockedThrough > previousUnlockedLevel ? LEVELS[unlockedThrough] : null;
+    const nextLevelIndex = activeLevelIndex < LEVELS.length - 1
+      && unlockedThrough > activeLevelIndex
+      ? activeLevelIndex + 1
+      : null;
+    const nextLevel = nextLevelIndex === null ? null : LEVELS[nextLevelIndex];
     const saved = saveProgress();
     renderLevelCards();
-    return { nextLevel, saved };
+    return {
+      nextLevel,
+      nextLevelIndex,
+      nextLevelUnlocked: nextLevelIndex !== null && unlockedThrough > previousUnlockedLevel,
+      saved,
+      score,
+    };
   }
 
   completedLevels = loadProgress();
@@ -721,6 +748,7 @@
     storedHeat = 0;
     totalHeatCollected = 0;
     auxiliaryDoorOpen = false;
+    doorOpeningElapsed = 0;
     nodes = Array.from({ length: level.nodeCount || 2 }, (_, index) => ({
       id: String.fromCharCode(65 + index),
       x: 0,
@@ -780,7 +808,13 @@
     document.querySelector(".game-panel").className = `game-panel ${nextState === "paused" ? "is-paused" : ""}`;
     updateTutorial();
     updateGravityIndicator();
-    const completion = nextState === "won" ? recordLevelCompletion() : null;
+    const completionScore = nextState === "won" ? calculateLevelScore() : null;
+    const completion = nextState === "won" ? recordLevelCompletion(completionScore) : null;
+    overlayNextLevelIndex = completion ? completion.nextLevelIndex : null;
+    overlay.classList.toggle(
+      "is-level-complete",
+      nextState === "won" && currentLevel().thermalCircuit,
+    );
     if (nextState === "paused") {
       overlayEyebrow.textContent = "MECHANISM ON HOLD";
       overlayTitle.innerHTML = "Time stands<br><span>still.</span>";
@@ -795,6 +829,20 @@
         overlayTitle.innerHTML = "First Spark<br><span>rekindled.</span>";
         overlayCopy.textContent = `Both thermal pallets are charged and the auxiliary door is open. ${completion.nextLevel ? `${completion.nextLevel.name} is now unlocked.` : "Your expedition progress is preserved."}${completion.saved ? "" : " Progress could not be saved in this browser."}`;
         primaryAction.innerHTML = 'Replay The First Spark <span aria-hidden="true">↻</span>';
+      } else if (currentLevel().thermalCircuit) {
+        const score = completion.score;
+        const progressMessage = completion.nextLevel
+          ? completion.nextLevelUnlocked
+            ? `${completion.nextLevel.name} is now unlocked.`
+            : `Continue your expedition to ${completion.nextLevel.name}.`
+          : "Your expedition progress is preserved.";
+        overlayEyebrow.textContent = "LEVEL III COMPLETE";
+        overlayTitle.innerHTML = "Thermal Circuit<br><span>restored.</span>";
+        overlayCopy.textContent = `All three pallets were activated in sequence and the auxiliary door is open. Score ${score.total.toLocaleString()}: ${score.timeBonus.toLocaleString()} time + ${score.healthBonus.toLocaleString()} integrity - ${score.heatLeakPenalty.toLocaleString()} heat leakage. ${progressMessage}${completion.saved ? "" : " Progress could not be saved in this browser."}`;
+        primaryAction.innerHTML = completion.nextLevel
+          ? "Continue to Level IV <span aria-hidden=\"true\">↗</span>"
+          : "Replay The Thermal Circuit <span aria-hidden=\"true\">↻</span>";
+        overlayAction = completion.nextLevel ? "next-level" : "restart";
       } else {
         overlayEyebrow.textContent = "THERMAL BALANCE RESTORED";
         overlayTitle.innerHTML = "Flame<br><span>secured.</span>";
@@ -806,11 +854,15 @@
         overlayCopy.textContent = `All ${nodes.length} thermopile pallets are charged and the auxiliary door is open. You escaped with ${health} ${health === 1 ? "heart" : "hearts"} remaining. ${progressMessage}${completion.saved ? "" : " Progress could not be saved in this browser."}`;
         primaryAction.innerHTML = 'Play again <span aria-hidden="true">↻</span>';
       }
-      overlayAction = "restart";
+      if (!currentLevel().thermalCircuit) overlayAction = "restart";
       statusText.textContent = "CYCLE COMPLETE";
-      announcements.textContent = completion.nextLevel
-        ? `${currentLevel().name} complete. ${completion.nextLevel.name} unlocked.`
-        : "You win. The thermopile is restored.";
+      announcements.textContent = currentLevel().thermalCircuit
+        ? completion.nextLevel
+          ? `${currentLevel().name} complete. Score ${completion.score.total}. ${completion.nextLevel.name} is available.`
+          : `${currentLevel().name} complete. Score ${completion.score.total}.`
+        : completion.nextLevel
+          ? `${currentLevel().name} complete. ${completion.nextLevel.name} unlocked.`
+          : "You win. The thermopile is restored.";
     } else {
       overlayEyebrow.textContent = "THE CHAMBER HAS FROZEN";
       overlayTitle.innerHTML = "Flame<br><span>extinguished.</span>";
@@ -841,14 +893,17 @@
 
   function collectHeat(ember) {
     if (!coolingEmbers.includes(ember)) return false;
-    if (storedHeat >= HEAT_CAPACITY) {
-      announcements.textContent = "Heat store full. Transfer energy to a pallet first.";
+    if (storedHeat + 1 > HEAT_CAPACITY + 0.000001) {
+      announcements.textContent = currentLevel().thermalCircuit
+        ? "Heat store needs room for a full ember. Feed pallet A first."
+        : "Heat store full. Transfer energy to a pallet first.";
       return false;
     }
     coolingEmbers.splice(coolingEmbers.indexOf(ember), 1);
     storedHeat++;
     totalHeatCollected++;
-    announcements.textContent = `Cooling ember collected. Heat stored: ${storedHeat} of ${HEAT_CAPACITY}.`;
+    const heatDisplay = currentLevel().thermalCircuit ? Number(storedHeat.toFixed(1)) : storedHeat;
+    announcements.textContent = `Cooling ember collected. Heat stored: ${heatDisplay} of ${HEAT_CAPACITY}.`;
     updateTutorial();
     return true;
   }
@@ -860,16 +915,18 @@
   }
 
   function injectCircuitHeat(node) {
-    if (storedHeat < 1) {
+    if (storedHeat <= 0) {
       announcements.textContent = "No stored heat. Collect a cooling ember before feeding pallet A.";
       return false;
     }
-    if (node.energy + 1 > currentLevel().nodeEnergy + 0.0001) {
-      announcements.textContent = "Pallet A needs room for a full heat unit. Let the circuit carry its energy first.";
+    const remainingCapacity = currentLevel().nodeEnergy - node.energy;
+    if (remainingCapacity <= 0.0001) {
+      announcements.textContent = "Pallet A is full. Let the circuit carry its energy first.";
       return false;
     }
-    consumeHeat();
-    node.energy = Math.min(currentLevel().nodeEnergy, node.energy + 1);
+    const injectedHeat = Math.min(1, storedHeat, remainingCapacity);
+    storedHeat = Math.max(0, storedHeat - injectedHeat);
+    node.energy += injectedHeat;
     node.flash = 0.9;
     node.pulse = 1;
     return true;
@@ -877,7 +934,7 @@
 
   function resetCircuitNodeSequence(wrongNode) {
     const lostHeat = storedHeat > 0;
-    if (lostHeat) storedHeat--;
+    if (lostHeat) storedHeat = Math.max(0, storedHeat - Math.min(1, storedHeat));
     circuitSequenceProgress = 0;
     circuitSequenceError = 1.2;
     nodes.forEach((node) => {
@@ -885,7 +942,7 @@
       node.sequenceError = node === wrongNode ? 1 : 0;
     });
     announcements.textContent = lostHeat
-      ? `Wrong pallet ${wrongNode.id}. One stored heat unit was lost; restart the sequence at pallet A.`
+      ? `Wrong pallet ${wrongNode.id}. Up to one stored heat unit was lost; restart the sequence at pallet A.`
       : `Wrong pallet ${wrongNode.id}. The sequence reset to pallet A; no stored heat was available to lose.`;
     return false;
   }
@@ -894,7 +951,7 @@
     const expectedId = THERMAL_NODE_SEQUENCE[circuitSequenceProgress];
     if (node.id === "A" && (node.activated || circuitSequenceProgress === 0)) {
       const canInject = storedHeat > 0
-        && node.energy + 1 <= currentLevel().nodeEnergy + 0.0001;
+        && node.energy < currentLevel().nodeEnergy - 0.0001;
       if (canInject) injectCircuitHeat(node);
       else if (node.energy <= 0) {
         announcements.textContent = "Pallet A needs stored heat before it can start the activation sequence.";
@@ -941,6 +998,12 @@
     return true;
   }
 
+  function circuitSequenceComplete() {
+    return circuitSequenceProgress === THERMAL_NODE_SEQUENCE.length
+      && nodes.length === THERMAL_NODE_SEQUENCE.length
+      && nodes.every((node) => node.activated);
+  }
+
   function circuitSwitchFlowLabel(circuitSwitch) {
     const route = thermalCircuitRoutes.find((candidate) => candidate.switchId === circuitSwitch.id);
     if (!route) return "DISCONNECTED";
@@ -951,7 +1014,7 @@
 
   function circuitOutstandingRequirements() {
     const requirements = [];
-    if (circuitSequenceProgress < THERMAL_NODE_SEQUENCE.length) {
+    if (!circuitSequenceComplete()) {
       requirements.push("activate all three pallets in the correct order");
     }
     const closedSwitches = circuitSwitches.filter((circuitSwitch) => !circuitSwitch.active);
@@ -968,6 +1031,13 @@
       requirements.push(`aim ${misalignedSwitches.map((circuitSwitch, index) => `${circuitSwitch.id} toward ${desiredFlow[index]}`).join(" and ")}`);
     }
     return requirements;
+  }
+
+  function areNodesCharged() {
+    const chargeThreshold = currentLevel().nodeEnergy
+      - (currentLevel().thermalCircuit ? 0.001 : 0);
+    return nodes.length === (currentLevel().nodeCount || 2)
+      && nodes.every((node) => node.energy >= chargeThreshold);
   }
 
   function transferHeatToNode(node) {
@@ -1045,15 +1115,13 @@
   }
 
   function updateAuxiliaryDoor() {
-    const nodesCharged = nodes.length === (currentLevel().nodeCount || 2)
-      && nodes.every((node) => node.energy >= currentLevel().nodeEnergy);
+    const nodesCharged = areNodesCharged();
     const requirements = currentLevel().thermalCircuit ? circuitOutstandingRequirements() : [];
     const switchesReady = !currentLevel().thermalCircuit
       || (circuitSwitches.length > 0 && !requirements.some((requirement) =>
         requirement.startsWith("open ") || requirement.startsWith("aim "),
       ));
-    const sequenceReady = !currentLevel().thermalCircuit
-      || circuitSequenceProgress === THERMAL_NODE_SEQUENCE.length;
+    const sequenceReady = !currentLevel().thermalCircuit || circuitSequenceComplete();
     if (nodesCharged && (!switchesReady || !sequenceReady) && !circuitRequirementReminderShown) {
       announcements.textContent = `All pallets are charged. ${requirements.join("; ")} to complete the circuit.`;
       circuitRequirementReminderShown = true;
@@ -1089,6 +1157,10 @@
     const door = auxiliaryDoorPosition();
     const doorDistance = Math.hypot(player.x - door.x, player.y - door.y);
     if (doorDistance <= player.radius + door.radius + 18) targets.push({ type: "door", target: door, distance: doorDistance });
+    if (auxiliaryDoorOpen && currentLevel().thermalCircuit) {
+      const doorTarget = targets.find((target) => target.type === "door");
+      if (doorTarget) return doorTarget;
+    }
     targets.sort((a, b) => a.distance - b.distance);
     return targets[0] || null;
   }
@@ -1105,7 +1177,7 @@
     else if (interaction.type === "switch") operateCircuitSwitch(interaction.target);
     else if (!auxiliaryDoorOpen) {
       const needsCircuit = currentLevel().thermalCircuit;
-      const nodesCharged = nodes.every((node) => node.energy >= currentLevel().nodeEnergy);
+      const nodesCharged = areNodesCharged();
       if (needsCircuit && nodesCharged) {
         const remaining = circuitOutstandingRequirements();
         announcements.textContent = remaining.length
@@ -1115,8 +1187,9 @@
       } else {
         announcements.textContent = `The auxiliary door is sealed. Charge all ${nodes.length} pallets first.`;
       }
-    }
-    else showOverlay("won");
+    } else if (currentLevel().thermalCircuit && doorOpeningElapsed < DOOR_OPEN_ANIMATION_DURATION) {
+      announcements.textContent = "The auxiliary door is unlatching. Give the mechanism a moment to finish opening.";
+    } else showOverlay("won");
   }
 
   function spawnEmber() {
@@ -1234,6 +1307,11 @@
     }
     updateMainspringCoils(dt);
     updateThermalCircuit(dt);
+    if (auxiliaryDoorOpen) {
+      doorOpeningElapsed = reducedMotion
+        ? DOOR_OPEN_ANIMATION_DURATION
+        : Math.min(DOOR_OPEN_ANIMATION_DURATION, doorOpeningElapsed + dt);
+    }
 
     coolingEmbers.forEach((ember) => {
       ember.life += dt;
@@ -1835,20 +1913,28 @@
     const y = door.y;
     const doorWidth = 58;
     const doorHeight = 38;
+    const rawOpenProgress = currentLevel().thermalCircuit
+      ? clamp(doorOpeningElapsed / DOOR_OPEN_ANIMATION_DURATION, 0, 1)
+      : 1;
+    const openProgress = rawOpenProgress * rawOpenProgress * (3 - 2 * rawOpenProgress);
     ctx.save();
     if (auxiliaryDoorOpen) {
-      const glow = ctx.createRadialGradient(x, y, 2, x, y, 52);
-      glow.addColorStop(0, "rgba(255, 151, 57, .48)");
+      const glowRadius = 34 + openProgress * 24;
+      const glow = ctx.createRadialGradient(x, y, 2, x, y, glowRadius);
+      glow.addColorStop(0, `rgba(255, 151, 57, ${0.18 + openProgress * 0.3})`);
       glow.addColorStop(1, "rgba(255, 117, 39, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(x, y, 52, 0, Math.PI * 2);
+      ctx.arc(x, y, glowRadius, 0, Math.PI * 2);
       ctx.fill();
       roundedRect(x - doorWidth / 2, y - doorHeight / 2, doorWidth, doorHeight, 5);
       ctx.fillStyle = "#9c6d39";
       ctx.fill();
-      roundedRect(x - 21, y - 15, 42, 30, 3);
-      const portal = ctx.createLinearGradient(x, y - 15, x, y + 15);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1, 0.16 + openProgress * 0.84);
+      roundedRect(-21, -15, 42, 30, 3);
+      const portal = ctx.createLinearGradient(0, -15, 0, 15);
       portal.addColorStop(0, "#ffcd76");
       portal.addColorStop(0.4, "#d96631");
       portal.addColorStop(1, "#34251a");
@@ -1857,11 +1943,19 @@
       ctx.strokeStyle = "#f4c27a";
       ctx.lineWidth = 1;
       ctx.stroke();
+      ctx.restore();
+      if (openProgress < 1) {
+        ctx.beginPath();
+        ctx.arc(x, y, 23 + openProgress * 12, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 188, 100, ${0.5 * (1 - openProgress)})`;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
       ctx.font = "7px 'DM Mono', Consolas, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = "#fff0c9";
-      ctx.fillText("OPEN", x, y + 22);
+      ctx.fillStyle = openProgress < 1 ? "#edb96e" : "#fff0c9";
+      ctx.fillText(openProgress < 1 ? "UNLATCHING" : "OPEN", x, y + 22);
     } else {
       roundedRect(x - doorWidth / 2, y - doorHeight / 2, doorWidth, doorHeight, 4);
       ctx.fillStyle = "#221b12";
@@ -1897,7 +1991,12 @@
     if (!interaction) return;
     let label;
     if (interaction.type === "ember") {
-      label = storedHeat >= HEAT_CAPACITY ? "HEAT STORE FULL" : "E  DRAW HEAT";
+      const needsRoom = storedHeat + 1 > HEAT_CAPACITY + 0.000001;
+      if (needsRoom) {
+        label = currentLevel().thermalCircuit ? "FEED PALLET A FIRST" : "HEAT STORE FULL";
+      } else {
+        label = "E  DRAW HEAT";
+      }
     } else if (interaction.type === "node") {
       if (currentLevel().thermalCircuit) {
         if (interaction.target.id === "A") {
@@ -1916,7 +2015,11 @@
         : `E  OPEN ${interaction.target.id} PIPE`;
     } else {
       const palletLabel = nodes.length === 2 ? "BOTH" : "ALL";
-      label = auxiliaryDoorOpen ? "E  ENTER AUXILIARY DOOR" : `CHARGE ${palletLabel} PALLETS`;
+      label = !auxiliaryDoorOpen
+        ? `CHARGE ${palletLabel} PALLETS`
+        : currentLevel().thermalCircuit && doorOpeningElapsed < DOOR_OPEN_ANIMATION_DURATION
+          ? "DOOR UNLATCHING"
+          : "E  ENTER AUXILIARY DOOR";
     }
     ctx.save();
     ctx.font = "8px 'DM Mono', Consolas, monospace";
@@ -2143,7 +2246,8 @@
     });
     ctx.fillStyle = highContrast ? "#ded0b3" : "#a7926f";
     const heatX = padding + nodes.length * nodeSpacing + 1;
-    ctx.fillText(`HEAT ${storedHeat}/${HEAT_CAPACITY}`, heatX, 30);
+    const heatText = currentLevel().thermalCircuit ? Number(storedHeat.toFixed(1)) : storedHeat;
+    ctx.fillText(`HEAT ${heatText}/${HEAT_CAPACITY}`, heatX, 30);
 
     const timeLabel = `${String(Math.ceil(currentLevel().duration - elapsed)).padStart(2, "0")}s`;
     ctx.textAlign = "right";
@@ -2219,7 +2323,7 @@
     if (event.key.toLowerCase() === "r" && state !== "menu") beginGame();
     if (event.key === "Enter" && (state === "paused" || state === "won" || state === "lost")) {
       if (state === "paused") togglePause();
-      else beginGame();
+      else primaryAction.click();
     }
   });
   window.addEventListener("keyup", (event) => {
@@ -2230,6 +2334,19 @@
 
   primaryAction.addEventListener("click", () => {
     if (overlayAction === "resume") togglePause();
+    else if (overlayAction === "next-level") {
+      if (
+        !Number.isInteger(overlayNextLevelIndex)
+        || overlayNextLevelIndex <= activeLevelIndex
+        || !completedLevels.has(activeLevelIndex)
+        || overlayNextLevelIndex > highestUnlockedLevel()
+      ) {
+        console.error("Unable to continue to the next level.", overlayNextLevelIndex);
+        return;
+      }
+      activeLevelIndex = overlayNextLevelIndex;
+      beginGame();
+    }
     else beginGame();
   });
   returnMenuButton.addEventListener("click", returnToMenu);
@@ -2295,6 +2412,99 @@
     button.addEventListener("pointercancel", release);
     button.addEventListener("lostpointercapture", release);
   });
+
+  if (new URLSearchParams(window.location.search).get("circuit-test") === "1") {
+    window.__circuitTest = {
+      startLevel3() {
+        activeLevelIndex = 2;
+        beginGame();
+      },
+      snapshot() {
+        return {
+          state,
+          activeLevelIndex,
+          auxiliaryDoorOpen,
+          doorOpeningElapsed,
+          sequenceProgress: circuitSequenceProgress,
+          storedHeat,
+          thermalHeatLeaked,
+          health,
+          elapsed,
+          player: { x: player.x, y: player.y },
+          nodes: nodes.map((node) => ({
+            id: node.id,
+            energy: node.energy,
+            activated: node.activated,
+          })),
+          switches: circuitSwitches.map((circuitSwitch) => ({
+            id: circuitSwitch.id,
+            active: circuitSwitch.active,
+            direction: circuitSwitch.direction,
+            requiredDirection: circuitSwitch.requiredDirection,
+          })),
+          embers: coolingEmbers.map((ember) => ({ x: ember.x, y: ember.y })),
+        };
+      },
+      setPlayerPosition(x, y) {
+        player.x = x;
+        player.y = y;
+        player.velocityX = 0;
+        player.velocityY = 0;
+      },
+      interactAt(x, y) {
+        this.setPlayerPosition(x, y);
+        interact();
+      },
+      setNodeEnergy(id, energy) {
+        const node = nodes.find((candidate) => candidate.id === id);
+        if (node) node.energy = energy;
+      },
+      activateNode(id) {
+        const node = nodes.find((candidate) => candidate.id === id);
+        return node ? transferHeatToNode(node) : false;
+      },
+      operateSwitch(id) {
+        const circuitSwitch = circuitSwitches.find((candidate) => candidate.id === id);
+        return circuitSwitch ? operateCircuitSwitch(circuitSwitch) : false;
+      },
+      interact,
+      setStoredHeat(amount) {
+        storedHeat = amount;
+      },
+      collectFirstEmber() {
+        return coolingEmbers.length ? collectHeat(coolingEmbers[0]) : false;
+      },
+      clearEmbers() {
+        coolingEmbers = [];
+      },
+      stepCircuit(dt) {
+        updateThermalCircuit(dt);
+      },
+      updateDoor() {
+        updateAuxiliaryDoor();
+      },
+      doorPosition() {
+        return auxiliaryDoorPosition();
+      },
+      walk(points) {
+        points.forEach(([targetX, targetY]) => {
+          const distance = Math.hypot(targetX - player.x, targetY - player.y);
+          const steps = Math.max(1, Math.ceil(distance / 2));
+          for (let step = 0; step < steps; step++) {
+            movePlayer((targetX - player.x) / (steps - step), (targetY - player.y) / (steps - step));
+          }
+        });
+        return { x: player.x, y: player.y };
+      },
+      finishDoorAnimation() {
+        doorOpeningElapsed = DOOR_OPEN_ANIMATION_DURATION;
+      },
+      silenceHazards() {
+        hazards = [];
+        hazardClock = Infinity;
+      },
+    };
+  }
 
   if ("ResizeObserver" in window) new ResizeObserver(resize).observe(wrap);
   else window.addEventListener("resize", resize);
