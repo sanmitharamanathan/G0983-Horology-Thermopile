@@ -31,6 +31,8 @@ In **Gravity Shift**, charge all three pallets with two heat units each, then en
 
 Two mainspring coils sweep along separate rails in **Gravity Shift**. Each pass has a visible warning before the coil moves across the chamber; leave its flashing track to avoid damage and knockback.
 
+**The Slipping Mainspring** adds three independently tracked rails. One coil at a time flashes a countdown for 2.6 seconds before sweeping across its lane; after a hit, the explorer is knocked to a nearby safe position and becomes briefly invulnerable. Coil timing, lane markers, and synthesized mechanical warning, slip, and impact sounds make each movement readable. Toggle sound effects in Settings.
+
 **The Thermal Circuit** adds a third pallet and four starting embers inside a branching brass-pipe network. Inject collected heat at pallet A with E; each interaction transfers up to one unit, metered to the pallet's remaining capacity, and leaves unused heat in storage. Heat flows between nodes only over connected pipes; use E at each mechanical switch to open its branch, then use E again to reverse its one-way flow. Activate the three pallets in the hinted order: choosing the wrong one resets the sequence and consumes up to one carried heat unit, if available. Changing a switch also restarts the sequence without a heat penalty. The damaged C–A branch still conducts, but leaks 28% of the energy each time heat crosses it. The compact sequence tracker, node displays, and leak total show circuit state; the door requires full nodes, a completed sequence, and both switches open and correctly directed. Its unlatching animation must finish before entry.
 
 Completing the circuit awards 100 points per remaining whole second and 500 points per remaining heart, then subtracts 250 points per heat unit leaked (minimum score: zero). The completion screen displays the calculation and offers a direct transition to **The Slipping Mainspring** (Level IV); completed levels remain replayable from Level Selection.
@@ -42,7 +44,7 @@ The on-canvas circuit key marks energized routes in amber, idle or blocked route
 - **Play Game** starts the next unlocked expedition.
 - **Level Selection** shows each expedition's locked, unlocked, or completed state.
 - **How to Play** opens the field manual.
-- **Settings** toggles reduced motion and high-contrast visuals.
+- **Settings** toggles reduced motion, high-contrast visuals, and sound effects.
 - Credits are displayed on the main menu.
 
 ## Project files

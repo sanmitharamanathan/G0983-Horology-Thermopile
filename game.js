@@ -26,6 +26,7 @@
   const announcements = document.querySelector("#announcements");
   const reducedMotionToggle = document.querySelector("#reducedMotionToggle");
   const highContrastToggle = document.querySelector("#highContrastToggle");
+  const soundEffectsToggle = document.querySelector("#soundEffectsToggle");
   const progressStatus = document.querySelector("#progressStatus");
 
   const PROGRESS_STORAGE_KEY = "g0983-horology-thermopile-progress-v1";
@@ -33,7 +34,7 @@
     { roman: "I", name: "The First Spark", nodeEnergy: 1, duration: 120, hazardInterval: Infinity, maxHazardSpeed: 0, maxHazards: 0, tutorial: true, fixedEmbers: true, rotateGears: false, gravityRotation: false },
     { roman: "II", name: "Gravity Shift", nodeCount: 3, nodeLayout: [{ x: 0.18, y: 0.52 }, { x: 0.50, y: 0.66 }, { x: 0.82, y: 0.52 }], nodeEnergy: 2, duration: 105, hazardInterval: 4.2, maxHazardSpeed: 68, maxHazards: 2, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: true, expandedLayout: true, slippingCoils: true },
     { roman: "III", name: "The Thermal Circuit", nodeCount: 3, nodeLayout: [{ x: 0.19, y: 0.33 }, { x: 0.81, y: 0.33 }, { x: 0.50, y: 0.70 }], nodeEnergy: 2, duration: 95, hazardInterval: 3.2, maxHazardSpeed: 80, maxHazards: 3, initialEmbers: 4, maxEmbers: 6, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false, thermalCircuit: true },
-    { roman: "IV", name: "The Slipping Mainspring", nodeEnergy: 3, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
+    { roman: "IV", name: "The Slipping Mainspring", nodeEnergy: 3, duration: 80, hazardInterval: 2.6, maxHazardSpeed: 90, maxHazards: 4, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false, slippingCoils: true, advancedMainspring: true, coilTrackRatios: [0.29, 0.50, 0.71], coilRadius: 17, coilInitialDelay: 5, coilWarningDuration: 2.6, coilSlipDuration: 2.5, coilRestDuration: 2 },
     { roman: "V", name: "The Final Escapement", nodeEnergy: 4, duration: 70, hazardInterval: 2.1, maxHazardSpeed: 98, maxHazards: 5, tutorial: false, fixedEmbers: false, rotateGears: true, gravityRotation: false },
   ];
   const HEAT_CAPACITY = 4;
@@ -189,10 +190,58 @@
   let overlayNextLevelIndex = null;
   let reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   let highContrast = false;
+  let soundEffectsEnabled = true;
+  let mechanicalAudioContext = null;
 
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const rand = (min, max) => min + Math.random() * (max - min);
   const currentLevel = () => LEVELS[activeLevelIndex];
+
+  function getMechanicalAudioContext() {
+    if (!soundEffectsEnabled) return null;
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) return null;
+    if (!mechanicalAudioContext) {
+      try {
+        mechanicalAudioContext = new AudioContextConstructor();
+      } catch (error) {
+        console.warn("Mechanical audio could not be initialized.", error);
+        return null;
+      }
+    }
+    if (mechanicalAudioContext.state === "suspended") {
+      mechanicalAudioContext.resume().catch((error) => {
+        console.warn("Mechanical audio could not be resumed.", error);
+      });
+    }
+    return mechanicalAudioContext;
+  }
+
+  function playMainspringSound(kind) {
+    if (!currentLevel().advancedMainspring || !soundEffectsEnabled) return;
+    const sounds = {
+      warning: { type: "square", start: 780, end: 560, duration: 0.16, volume: 0.025 },
+      slip: { type: "sawtooth", start: 190, end: 72, duration: 0.34, volume: 0.04 },
+      impact: { type: "triangle", start: 120, end: 48, duration: 0.2, volume: 0.055 },
+    };
+    const sound = sounds[kind];
+    if (!sound) return;
+    const audio = getMechanicalAudioContext();
+    if (!audio) return;
+    const now = audio.currentTime;
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    oscillator.type = sound.type;
+    oscillator.frequency.setValueAtTime(sound.start, now);
+    oscillator.frequency.exponentialRampToValueAtTime(sound.end, now + sound.duration);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(sound.volume, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + sound.duration);
+    oscillator.connect(gain);
+    gain.connect(audio.destination);
+    oscillator.start(now);
+    oscillator.stop(now + sound.duration);
+  }
 
   function currentGravityAngle() {
     const progress = Math.min(1, gravityTransitionElapsed / GRAVITY_ROTATION_DURATION);
@@ -439,7 +488,8 @@
     const bounds = arenaBounds();
     coilStartX = coilDirection > 0 ? bounds.left + coil.radius : bounds.right - coil.radius;
     coilEndX = coilDirection > 0 ? bounds.right - coil.radius : bounds.left + coil.radius;
-    const progress = coilState === "slipping" ? Math.min(1, coilSlipElapsed / COIL_SLIP_DURATION) : 0;
+    const slipDuration = currentLevel().coilSlipDuration || COIL_SLIP_DURATION;
+    const progress = coilState === "slipping" ? Math.min(1, coilSlipElapsed / slipDuration) : 0;
     coil.x = coilStartX + (coilEndX - coilStartX) * progress;
   }
 
@@ -451,12 +501,17 @@
       return;
     }
 
-    mainspringCoils = [
-      { id: "A", trackRatio: 0.39, x: 0, y: 0, radius: 15 },
-      { id: "B", trackRatio: 0.80, x: 0, y: 0, radius: 15 },
-    ];
+    const trackRatios = currentLevel().coilTrackRatios || [0.39, 0.80];
+    const coilRadius = currentLevel().coilRadius || 15;
+    mainspringCoils = trackRatios.map((trackRatio, index) => ({
+      id: String.fromCharCode(65 + index),
+      trackRatio,
+      x: 0,
+      y: 0,
+      radius: coilRadius,
+    }));
     coilState = "waiting";
-    coilTimer = COIL_INITIAL_DELAY;
+    coilTimer = currentLevel().coilInitialDelay || COIL_INITIAL_DELAY;
     activeCoilIndex = 0;
     coilDirection = 1;
     coilSlipElapsed = 0;
@@ -472,8 +527,9 @@
     coilEndX = coilDirection > 0 ? bounds.right - coil.radius : bounds.left + coil.radius;
     coil.x = coilStartX;
     coilState = "warning";
-    coilTimer = COIL_WARNING_DURATION;
+    coilTimer = currentLevel().coilWarningDuration || COIL_WARNING_DURATION;
     announcements.textContent = `Mainspring coil ${coil.id} warning. Move clear of the flashing track.`;
+    playMainspringSound("warning");
   }
 
   function updateMainspringCoils(dt) {
@@ -489,18 +545,20 @@
         coilState = "slipping";
         coilSlipElapsed = 0;
         announcements.textContent = `Mainspring coil ${mainspringCoils[activeCoilIndex].id} is slipping. Clear its track.`;
+        playMainspringSound("slip");
       }
       return;
     }
     if (coilState !== "slipping") return;
 
-    coilSlipElapsed = Math.min(COIL_SLIP_DURATION, coilSlipElapsed + dt);
-    const progress = coilSlipElapsed / COIL_SLIP_DURATION;
+    const slipDuration = currentLevel().coilSlipDuration || COIL_SLIP_DURATION;
+    coilSlipElapsed = Math.min(slipDuration, coilSlipElapsed + dt);
+    const progress = coilSlipElapsed / slipDuration;
     const easedProgress = progress * progress * (3 - 2 * progress);
     mainspringCoils[activeCoilIndex].x = coilStartX + (coilEndX - coilStartX) * easedProgress;
-    if (coilSlipElapsed >= COIL_SLIP_DURATION) {
+    if (coilSlipElapsed >= slipDuration) {
       coilState = "waiting";
-      coilTimer = COIL_REST_DURATION;
+      coilTimer = currentLevel().coilRestDuration || COIL_REST_DURATION;
       coilPasses++;
       activeCoilIndex = (activeCoilIndex + 1) % mainspringCoils.length;
       announcements.textContent = "The slipping coil has passed. Watch the second rail.";
@@ -555,6 +613,47 @@
         else player.y = nextY;
       }
     }
+  }
+
+  function knockPlayerAwayFromCoil(coil) {
+    if (!currentLevel().advancedMainspring) {
+      const pushX = player.x - coil.x || -coilDirection;
+      const pushY = player.y - coil.y || -0.5;
+      const pushLength = Math.hypot(pushX, pushY);
+      player.velocityX = pushX / pushLength * 260;
+      player.velocityY = pushY / pushLength * 260;
+      return;
+    }
+
+    const bounds = arenaBounds();
+    const clearance = player.radius + coil.radius + 6;
+    const candidates = [
+      { x: player.x, y: clamp(coil.y - clearance, bounds.top + player.radius, bounds.bottom - player.radius) },
+      { x: player.x, y: clamp(coil.y + clearance, bounds.top + player.radius, bounds.bottom - player.radius) },
+      { x: clamp(coil.x - clearance, bounds.left + player.radius, bounds.right - player.radius), y: player.y },
+      { x: clamp(coil.x + clearance, bounds.left + player.radius, bounds.right - player.radius), y: player.y },
+    ].filter((candidate) =>
+      Math.hypot(candidate.x - player.x, candidate.y - player.y) > 1
+      && Math.hypot(candidate.x - coil.x, candidate.y - coil.y) >= clearance
+      && !overlapsObstacle(candidate.x, candidate.y, player.radius),
+    );
+    candidates.sort((a, b) =>
+      Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y),
+    );
+    if (!candidates.length) {
+      const pushX = player.x - coil.x || -coilDirection;
+      const pushY = player.y <= coil.y ? -1 : 1;
+      const pushLength = Math.hypot(pushX, pushY);
+      player.velocityX = pushX / pushLength * 260;
+      player.velocityY = pushY / pushLength * 260;
+      return;
+    }
+
+    const previousPosition = { x: player.x, y: player.y };
+    player.x = candidates[0].x;
+    player.y = candidates[0].y;
+    player.velocityX = Math.sign(player.x - previousPosition.x) * 120;
+    player.velocityY = Math.sign(player.y - previousPosition.y) * 150;
   }
 
   function moveLooseObject(object, dt, maxSpeed, bounce = 0.62) {
@@ -724,6 +823,7 @@
   function beginGame() {
     const level = currentLevel();
     state = "running";
+    if (level.advancedMainspring) getMechanicalAudioContext();
     gravityDirectionIndex = 0;
     gravityActions = 0;
     gravityQuarterTurns = 0;
@@ -1352,14 +1452,11 @@
     if (state === "running" && coilState === "slipping" && player.invulnerable <= 0) {
       const coil = mainspringCoils[activeCoilIndex];
       if (Math.hypot(player.x - coil.x, player.y - coil.y) < player.radius + coil.radius) {
-        const pushX = player.x - coil.x || -coilDirection;
-        const pushY = player.y - coil.y || -0.5;
-        const pushLength = Math.hypot(pushX, pushY);
+        knockPlayerAwayFromCoil(coil);
         health--;
         player.invulnerable = 1.5;
-        player.velocityX = pushX / pushLength * 260;
-        player.velocityY = pushY / pushLength * 260;
-        announcements.textContent = `The slipping mainspring struck you. ${health} ${health === 1 ? "life" : "lives"} remaining.`;
+        playMainspringSound("impact");
+        announcements.textContent = `The slipping coil knocked you clear of its track. Reposition away from the next rail. ${health} ${health === 1 ? "life" : "lives"} remaining.`;
         if (health <= 0) { showOverlay("lost"); return; }
       }
     }
@@ -2058,8 +2155,13 @@
           ? "rgba(255, 147, 70, .82)"
           : "rgba(160, 119, 62, .28)";
       ctx.lineWidth = warning || slipping ? 3 : 1.5;
+      ctx.shadowColor = currentLevel().advancedMainspring && (warning || slipping)
+        ? "#dd7939"
+        : "transparent";
+      ctx.shadowBlur = warning ? 8 : slipping ? 13 : 0;
       ctx.setLineDash(warning || slipping ? [7, 5] : [3, 7]);
       ctx.stroke();
+      ctx.shadowBlur = 0;
       ctx.setLineDash([]);
 
       [bounds.left + 18, bounds.right - 18].forEach((x) => {
@@ -2082,7 +2184,18 @@
 
       if (warning || slipping) {
         ctx.translate(coil.x, coil.y);
-        ctx.rotate(slipping ? coilSlipElapsed * 8 : ambientTime * 0.8);
+        ctx.rotate(reducedMotion ? 0 : slipping ? coilSlipElapsed * 8 : ambientTime * 0.8);
+        if (slipping && currentLevel().advancedMainspring) {
+          for (let spark = 1; spark <= 3; spark++) {
+            const sparkOffset = reducedMotion ? 0 : Math.sin(coilSlipElapsed * 22 + spark) * 5;
+            ctx.beginPath();
+            ctx.moveTo(-coilDirection * (coil.radius + spark * 8), sparkOffset);
+            ctx.lineTo(-coilDirection * (coil.radius + spark * 8 + 5), sparkOffset - 3);
+            ctx.strokeStyle = "rgba(255, 193, 111, .72)";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+        }
         for (let tooth = 0; tooth < 8; tooth++) {
           ctx.save();
           ctx.rotate(tooth * Math.PI / 4);
@@ -2390,8 +2503,18 @@
     highContrast = !highContrast;
     applySetting(highContrastToggle, highContrast, "high-contrast");
   });
+  soundEffectsToggle.addEventListener("click", () => {
+    soundEffectsEnabled = !soundEffectsEnabled;
+    applySetting(soundEffectsToggle, soundEffectsEnabled, "sound-effects-enabled");
+    if (!soundEffectsEnabled && mechanicalAudioContext?.state === "running") {
+      mechanicalAudioContext.suspend().catch((error) => {
+        console.warn("Mechanical audio could not be suspended.", error);
+      });
+    }
+  });
   applySetting(reducedMotionToggle, reducedMotion, "reduce-motion");
   applySetting(highContrastToggle, highContrast, "high-contrast");
+  applySetting(soundEffectsToggle, soundEffectsEnabled, "sound-effects-enabled");
 
   document.querySelectorAll(".touch-controls button").forEach((button) => {
     const direction = button.dataset.direction;
@@ -2415,8 +2538,16 @@
 
   if (new URLSearchParams(window.location.search).get("circuit-test") === "1") {
     window.__circuitTest = {
+      startLevel2() {
+        activeLevelIndex = 1;
+        beginGame();
+      },
       startLevel3() {
         activeLevelIndex = 2;
+        beginGame();
+      },
+      startLevel4() {
+        activeLevelIndex = 3;
         beginGame();
       },
       snapshot() {
@@ -2430,7 +2561,17 @@
           thermalHeatLeaked,
           health,
           elapsed,
+          coilState,
+          coilTimer,
+          activeCoilIndex,
+          coilPasses,
           player: { x: player.x, y: player.y },
+          coils: mainspringCoils.map((coil) => ({
+            id: coil.id,
+            x: coil.x,
+            y: coil.y,
+            radius: coil.radius,
+          })),
           nodes: nodes.map((node) => ({
             id: node.id,
             energy: node.energy,
@@ -2479,6 +2620,9 @@
       },
       stepCircuit(dt) {
         updateThermalCircuit(dt);
+      },
+      stepLevel4(dt) {
+        update(dt);
       },
       updateDoor() {
         updateAuxiliaryDoor();
